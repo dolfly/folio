@@ -17,3 +17,16 @@ type UserSetting struct {
 	Settings  string `json:"settings"`
 	UpdatedAt string `json:"updated_at"`
 }
+
+type Book struct {
+	ID        int64  `json:"id"`
+	UserID    int64  `json:"user_id"`
+	Title     string `json:"title"`
+	Author    string `json:"author"`
+	Filename  string `json:"filename"`
+	MimeType  string `json:"mime_type"`
+	SizeBytes int64  `json:"size_bytes"`
+	S3Key     string `json:"s3_key"`
+	CreatedAt string `json:"created_at"`
+	UpdatedAt string `json:"updated_at"`
+}

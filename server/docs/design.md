@@ -143,6 +143,6 @@ user_settings (
 
 ## 9. 后续扩展位
 
-- **DO-785（书籍 + S3）**：新增 `books` 表与上传/下载端点，鉴权复用本卡中间件，文件字节落 fnnas `folio` 桶（`rc` alias），元数据落 SQLite。
-- **DO-786（桌面端）**：mygo 内嵌 SPA，直接调用本 API 的 `/api/auth/*` 与 `/api/settings`。
+- **DO-785（书籍 + S3）**：已实现，见 [books.md](./books.md)。新增 `books` 表与上传/下载/描述同步端点，鉴权复用本卡中间件，文件字节落 fnnas `folio` 桶（`rc` alias），元数据落 SQLite。
+- **DO-786（桌面端）**：mygo 内嵌 SPA，直接调用本 API 的 `/api/auth/*`、`/api/settings` 与 `/api/books*`。
 - 部署（KO）：SPA 静态产物 + 本服务；`FOLIO_JWT_SECRET` 走平台注入，不落代码。

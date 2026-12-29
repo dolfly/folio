@@ -18,6 +18,13 @@ type Config struct {
 	JWTSecret string
 	// TokenTTL is how long an issued session token stays valid.
 	TokenTTL time.Duration
+	// RCBin is the path (or bare name) of the `rc` object-storage CLI that
+	// carries the S3 credentials in its own alias config.
+	RCBin string
+	// S3Alias is the `rc` alias name for the book bucket, e.g. "fnnas".
+	S3Alias string
+	// S3Bucket is the bucket books are stored in, e.g. "folio".
+	S3Bucket string
 }
 
 // Load reads configuration from the environment, falling back to defaults.
@@ -27,6 +34,9 @@ func Load() Config {
 		DBPath:    getenv("FOLIO_DB_PATH", "data/folio.db"),
 		JWTSecret: os.Getenv("FOLIO_JWT_SECRET"),
 		TokenTTL:  getenvDuration("FOLIO_TOKEN_TTL", 720*time.Hour),
+		RCBin:     getenv("FOLIO_RC_BIN", "rc"),
+		S3Alias:   getenv("FOLIO_S3_ALIAS", "fnnas"),
+		S3Bucket:  getenv("FOLIO_S3_BUCKET", "folio"),
 	}
 }
 

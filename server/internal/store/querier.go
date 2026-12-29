@@ -14,6 +14,11 @@ type Querier interface {
 	GetUserByUsername(ctx context.Context, username string) (User, error)
 	GetUserSettings(ctx context.Context, userID int64) (UserSetting, error)
 	UpsertUserSettings(ctx context.Context, arg UpsertUserSettingsParams) (UserSetting, error)
+	CreateBook(ctx context.Context, arg CreateBookParams) (Book, error)
+	GetBookByIDForUser(ctx context.Context, arg GetBookByIDForUserParams) (Book, error)
+	ListBooksByUser(ctx context.Context, userID int64) ([]Book, error)
+	UpdateBookMeta(ctx context.Context, arg UpdateBookMetaParams) (Book, error)
+	DeleteBook(ctx context.Context, arg DeleteBookParams) (Book, error)
 }
 
 var _ Querier = (*Queries)(nil)
