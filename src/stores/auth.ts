@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { ApiError, apiBase, createClient, type Client, type User } from '@/api/client';
-import { applySettings, collectSettings, syncDecision, type StorageLike } from '@/api/settings';
+import { applySettings, collectSettings, settingsEqual, syncDecision, type StorageLike } from '@/api/settings';
 
 /** localStorage key for the session; deliberately not under `folio.` so the
  * settings sync (which sweeps `folio.*`) never uploads the token. */
@@ -125,7 +125,7 @@ export const useAuthStore = defineStore('auth', {
       const { settings } = await getClient().getSettings(this.token);
       const d = syncDecision(local, settings);
       if (d.direction === 'pull') {
-        if (JSON.stringify(local) !== JSON.stringify(d.settings)) {
+        if (!settingsEqual(local, d.settings)) {
           applySettings(getStorage(), d.settings);
           this.lastPushed = d.settings;
           return 'pull';
@@ -142,7 +142,7 @@ export const useAuthStore = defineStore('auth', {
     async pushSettings() {
       if (!this.token) return;
       const local = collectSettings(getStorage());
-      if (this.lastPushed && JSON.stringify(local) === JSON.stringify(this.lastPushed)) return;
+      if (this.lastPushed && settingsEqual(local, this.lastPushed)) return;
       const { settings } = await getClient().putSettings(this.token, local);
       this.lastPushed = settings;
     },

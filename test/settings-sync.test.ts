@@ -5,6 +5,7 @@ import {
   applySettings,
   collectSettings,
   isSettingKey,
+  settingsEqual,
   syncDecision,
   type StorageLike,
 } from '@/api/settings';
@@ -63,6 +64,19 @@ describe('applySettings', () => {
     expect(s.getItem('folio.shelf')).toBe('a');
     expect(s.getItem('folio.gone')).toBeNull();
     expect(s.getItem('auth.session')).toBe('{"token":"t"}');
+  });
+});
+
+describe('settingsEqual', () => {
+  it('ignores key order and compares values only', () => {
+    expect(settingsEqual({ 'folio.light.v1': 'a', 'folio.paper.v1': 'b' }, { 'folio.paper.v1': 'b', 'folio.light.v1': 'a' })).toBe(true);
+    expect(settingsEqual({ 'folio.light.v1': 'a' }, { 'folio.light.v1': 'a' })).toBe(true);
+    expect(settingsEqual({}, {})).toBe(true);
+  });
+  it('detects a different value, a missing key, and an extra key', () => {
+    expect(settingsEqual({ 'folio.light.v1': 'a' }, { 'folio.light.v1': 'b' })).toBe(false);
+    expect(settingsEqual({ 'folio.light.v1': 'a', 'folio.paper.v1': 'b' }, { 'folio.light.v1': 'a' })).toBe(false);
+    expect(settingsEqual({ 'folio.light.v1': 'a' }, { 'folio.light.v1': 'a', 'folio.paper.v1': 'b' })).toBe(false);
   });
 });
 
@@ -152,6 +166,21 @@ describe('auth store sync', () => {
     expect(await auth.syncNow()).toBe('unchanged');
   });
 
+  it('reports unchanged when local key order differs from server order (DO-774)', async () => {
+    const storage = new MemoryStorage();
+    // Local enumeration order: light first, paper second.
+    storage.setItem('folio.light.v1', 'a');
+    storage.setItem('folio.paper.v1', 'b');
+    // Server returns the same values but in the opposite (sorted-key) order.
+    const { client, calls } = fakeServer({ 'folio.paper.v1': 'b', 'folio.light.v1': 'a' });
+    __setAuthDepsForTesting(client, storage);
+    const auth = useAuthStore();
+    auth.token = 't';
+
+    expect(await auth.syncNow()).toBe('unchanged');
+    expect(calls).toEqual(['get']); // no spurious PUT, and no reload triggered by a 'pull'
+  });
+
   it('deduplicates pushSettings against the last pushed map', async () => {
     const storage = new MemoryStorage();
     const { client, calls } = fakeServer({});
@@ -166,6 +195,27 @@ describe('auth store sync', () => {
     storage.setItem('folio.theme', 'dark');
     await auth.pushSettings();
     expect(calls.filter((c) => c === 'put')).toHaveLength(2);
+  });
+
+  it('does not re-push when only the local key order changed (DO-774)', async () => {
+    const storage = new MemoryStorage();
+    storage.setItem('folio.light.v1', 'a');
+    storage.setItem('folio.paper.v1', 'b');
+    const { client, server, calls } = fakeServer({});
+    __setAuthDepsForTesting(client, storage);
+    const auth = useAuthStore();
+    auth.token = 't';
+
+    await auth.pushSettings();
+    expect(calls.filter((c) => c === 'put')).toHaveLength(1);
+
+    // Rebuild local storage in a different key order with the same values; the
+    // stored map content must still be considered unchanged.
+    const reordered = new MemoryStorage();
+    for (const [k, v] of Object.entries(server.settings).reverse()) reordered.setItem(k, v);
+    __setAuthDepsForTesting(client, reordered);
+    await auth.pushSettings();
+    expect(calls.filter((c) => c === 'put')).toHaveLength(1);
   });
 
   it('restore() loads a saved session and ignores a malformed one', () => {
