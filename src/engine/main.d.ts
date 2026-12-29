@@ -9,6 +9,8 @@ export interface FolioReader {
   isOpen: boolean;
   meta?: { id?: string; title?: string; author?: string } | null;
   entry?: { meta?: { id?: string; title?: string } } | null;
+  /** Close the open book and return to the shelf (no-op if none is open). */
+  close(): void;
 }
 
 export interface FolioApp {

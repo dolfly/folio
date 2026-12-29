@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from 'vue';
+import { onBeforeUnmount, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAppStore } from '@/stores/app';
 import { boot } from '@/engine/main.js';
 import type { FolioApp } from '@/engine/main.js';
+import type { AppMode } from '@/stores/app';
 
 const route = useRoute();
 const router = useRouter();
@@ -12,23 +13,68 @@ const store = useAppStore();
 let app: FolioApp | null = null;
 let observer: MutationObserver | null = null;
 
-/** The engine sets data-mode/data-theme on <body>; mirror them into the store and the URL. */
-function reflectEngineState() {
-  const mode = document.body.dataset.mode === 'reader' ? 'reader' : 'shelf';
-  const theme = document.body.dataset.theme || 'light';
-  store.setMode(mode);
-  store.setTheme(theme);
+/**
+ * Where the engine is right now. The engine writes `data-mode` as `'reading' | 'shelf'`
+ * (src/engine/ui.js:setReading); the store and the URL speak the SPA's own `'reader' | 'shelf'`.
+ */
+function engineMode(): AppMode {
+  return document.body.dataset.mode === 'reading' ? 'reader' : 'shelf';
+}
 
+type Target = { name: 'reader'; id: string } | { name: 'shelf' };
+
+/** A URL→engine transition still in flight; while set, engine→URL sync stays quiet. */
+let pendingTarget: Target | null = null;
+
+/** Has the engine (its data-mode + open book) reached the URL's target? */
+function engineAt(target: Target): boolean {
+  const mode = document.body.dataset.mode;
+  if (target.name === 'shelf') return mode !== 'reading';
+  return mode === 'reading' && app?.reader?.meta?.id === target.id;
+}
+
+/** Mirror the engine's mode/theme/current book into the Pinia store. */
+function syncStoreFromEngine() {
+  const mode = engineMode();
+  store.setMode(mode);
+  store.setTheme(document.body.dataset.theme || 'light');
+  const meta = mode === 'reader' ? app?.reader?.meta : null;
+  store.setCurrentBook(meta?.id ?? null, meta?.title ?? null);
+}
+
+/** Keep the address bar in step with a mode the engine changed on its own. */
+function syncUrlFromEngine() {
+  if (pendingTarget) return; // a URL→engine transition is still settling
+  const mode = engineMode();
   if (mode === 'reader') {
-    const id = app?.reader?.meta?.id ?? app?.reader?.entry?.meta?.id;
-    store.setCurrentBook(id ?? null, app?.reader?.meta?.title ?? null);
+    const id = app?.reader?.meta?.id;
     if (id && route.name !== 'reader') {
       router.replace({ name: 'reader', params: { id } }).catch(() => {});
     }
   } else if (route.name !== 'shelf') {
-    store.setCurrentBook(null, null);
     router.replace({ name: 'shelf' }).catch(() => {});
   }
+}
+
+function reflectEngineState() {
+  syncStoreFromEngine();
+  if (pendingTarget && engineAt(pendingTarget)) pendingTarget = null;
+  syncUrlFromEngine();
+}
+
+/** Drive the engine from the URL: back/forward, manual hash edits, cold-start deep links. */
+function applyUrlToEngine(name: unknown, id: unknown) {
+  if (!app) return;
+  const target: Target = name === 'reader' && typeof id === 'string' && id
+    ? { name: 'reader', id }
+    : { name: 'shelf' };
+  if (engineAt(target)) {
+    pendingTarget = null;
+    return;
+  }
+  pendingTarget = target;
+  if (target.name === 'reader') app.openBookById(target.id);
+  else if (app.reader.isOpen) app.reader.close();
 }
 
 onMounted(async () => {
@@ -36,17 +82,19 @@ onMounted(async () => {
   // Vue owns the markup below, the engine owns the scene and its DOM behaviour.
   app = await boot();
 
-  // A book named in the URL is opened once the library has loaded.
-  if (route.name === 'reader' && typeof route.params.id === 'string' && route.params.id) {
-    app.openBookById(route.params.id);
-  }
-
-  reflectEngineState();
+  syncStoreFromEngine();
   observer = new MutationObserver(reflectEngineState);
   observer.observe(document.body, {
     attributes: true,
     attributeFilter: ['data-mode', 'data-theme'],
   });
+
+  // Cold-start deep links, back/forward, and manual hash edits all land here.
+  watch(
+    () => [route.name, route.params.id] as const,
+    ([name, id]) => applyUrlToEngine(name, id),
+    { immediate: true },
+  );
 });
 
 onBeforeUnmount(() => {

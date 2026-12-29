@@ -17,6 +17,9 @@ export default defineConfigWithVueTs(
       '**/src/engine/**',
       '**/src/vendor/**',
       '**/public/**',
+      // The Electron desktop app is out of scope for the SPA card (DO-786); its CommonJS
+      // entry points legitimately use require().
+      '**/desktop/**',
     ],
   },
   pluginVue.configs['flat/essential'],
