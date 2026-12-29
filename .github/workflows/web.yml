@@ -7,7 +7,7 @@ on:
   push:
     branches: ['spa']
   pull_request:
-    branches: ['spa']
+    branches: ['dev']
 
 permissions:
   contents: read
