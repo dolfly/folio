@@ -2,7 +2,7 @@
 
 > 子卡 DO-788「前端书籍同步 UI：上传/描述修改 + 云端同步接入」（父任务 DO-774）。
 
-本卡在 SPA 前端接入 DO-785 服务端的 `/api/books` 契约：书籍上传 UI、描述信息（title/author）修改 UI、云端列表与下载。Web 端走服务端 URL，桌面端复用 DO-786 的 `api://` 管道。服务端（gin + sqlc + sqlite + S3，DO-785）与桌面 mygo 管道（DO-786）不在本卡。
+本卡在 SPA 前端接入 DO-785 服务端的 `/api/books` 契约：书籍上传 UI、描述信息（title/author）修改 UI、云端列表与下载。Web 端走服务端 URL，桌面端复用 DO-786 的 `folio://api/` 管道。服务端（gin + sqlc + sqlite + S3，DO-785）与桌面 mygo 管道（DO-786）不在本卡。
 
 ## 1. 目标与范围
 
@@ -11,7 +11,7 @@
 - 列出云端书籍，可下载回本机（换端可恢复）。
 - 未登录不可上传/读取：UI 门控 + 每次请求带 Bearer token，服务端按用户隔离。
 
-非本卡范围：本地 3D 书架与引擎导入管线（DO-783）、服务端 `/api/books` 实现（DO-785）、桌面 `api://` 代理（DO-786）、部署产物（KO）。
+非本卡范围：本地 3D 书架与引擎导入管线（DO-783）、服务端 `/api/books` 实现（DO-785）、桌面 `folio://api/` 代理（DO-786）、部署产物（KO）。
 
 ## 2. 与既有架构的关系
 
@@ -22,7 +22,7 @@
 - `src/stores/books.ts`——Pinia store，云端书籍列表 + 上传/改描述/删除/下载动作。
 - `src/components/BooksPanel.vue`——Vue 外壳组件（与 `AccountButton.vue` 同层），提供按钮 + 弹层 UI。
 
-`apiBase()` 无需改动即覆盖双端：浏览器内返回 `VITE_API_BASE_URL ?? '/api'`（走 Vite 开发代理或反向代理）；mygo 壳内检测 `window.mygo` 返回 `api://localhost`（或 Windows 的 `http://api.localhost`）。书籍请求与登录/设置请求共用同一 base，因此**桌面端自动复用 `api://` 管道，Web 端自动走服务端 URL**，无需分支代码。
+`apiBase()` 无需改动即覆盖双端：浏览器内返回 `VITE_API_BASE_URL ?? '/api'`（走 Vite 开发代理或反向代理）；mygo 壳内检测 `window.mygo` 返回 `folio://localhost/api`（或 Windows 的 `http://folio.localhost/api`）。书籍请求与登录/设置请求共用同一 base，因此**桌面端自动复用 `folio://api/` 管道，Web 端自动走服务端 URL**，无需分支代码。
 
 ## 3. 模块划分
 
@@ -86,15 +86,19 @@ state：`books[]`、`loaded`、`busy`、`error`；getter：`count`。
 - **上传标题/作者后置编辑**：上传只传文件，title/author 在列表行内补填（PATCH），符合服务端「上传可选元数据、之后可改」的契约，也简化上传 UI。
 - **draft 而非直接绑 store**：编辑期间不污染权威列表，刷新/换端一致性由「保存才 PATCH、PATCH 成功才回写」保证。
 - **Service Worker 不缓存 `/api/*`**：`public/sw.js` 的 cache-first fetch 处理器对同源 GET 一律缓存，首次（上传前）空 `/api/books` 列表会被永久缓存，刷新即读到陈旧空列表（`rd_test` 实测定标）。修复：`pathname.startsWith('/api')` 直接放行（network-only），并 bump `VERSION` 到 `folio-spa-2` 清掉旧缓存；`/api/settings`、`/api/books/:id/content` 一并受益。
+- **桌面 API 统一到 `folio://api/`**（dolfly 2026-12-29 指示，随本 PR 落地）：DO-786 的桌面壳原以独立 `api://` 协议供 API，改为挂在应用自身 `folio` 协议下——`protocol.Handle("folio", proxy)` + `apiBase()` 返回 `folio://localhost/api`（Windows 为 `http://folio.localhost/api`）；`proxy.go` 因请求路径已自带 `/api` 前缀而改为**原样转发**。详见 `docs/desktop-mygo.md`。
 
 ## 6. 测试策略
 
-Vitest（Node 环境）新增 27 例，共 110 例：
+Vitest（Node 环境）新增 31 例，共 114 例：
 
 - `test/books-api.test.ts`（8）：客户端 books 方法——列表带 token、multipart 上传（字段、空 title/author 不附）、PATCH 编码 id、DELETE 204、下载返回 Blob、下载/上传错误信封 → `ApiError`。
 - `test/books-store.test.ts`（6）：未登录拒绝、refresh 载入、upload 头插、updateMeta 替换、remove 过滤、download 返回字节 + 文件名。
 - `test/books-meta.test.ts`（7）：trim、2000 字符边界（含 trim 后测量）、`formatBytes`（B/KB/MB/GB、非有限值钳 0）、`downloadFilename` 回退。
 - `test/sw-api-bypass.test.ts`（6）：在最小沙箱里加载真实的 `public/sw.js`，验证 `/api/*` GET 不被 cache-first 应答、非 API 资产仍缓存、非 GET/跨域放行、`VERSION` 已 bump。
+- `test/api-base.test.ts`（4）：`apiBase()` 双端基址——纯浏览器 `/api`、自定义协议壳 `folio://localhost/api`、Windows 回环 HTTP `http://folio.localhost/api`、`__mygo` 探测。
+
+Go 侧（`proxy_test.go`、`proxy_blackbox_test.go`）：`folio://localhost/api/*` 原样转发到 `/api/*`、头透传、目标 URL 带路径被忽略、真实 gin 服务端 register/login/me/settings/books 契约、非法 URL 报错。
 
 同时 `test/settings-sync.test.ts` 的假 `Client` 补齐新增 books 方法的 stub（保持类型完备）。
 

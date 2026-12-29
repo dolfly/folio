@@ -1,7 +1,7 @@
-// TO black-box tests (DO-786): drive the desktop shell's api:// reverse proxy
-// against the REAL gin server binary (built from ./server), the same wiring the
-// MyGo window uses at runtime — page fetch to api://localhost/**, Go proxy,
-// server /api/**. Unlike proxy_test.go (fake upstream), this proves the
+// TO black-box tests (DO-786): drive the desktop shell's folio://api reverse
+// proxy against the REAL gin server binary (built from ./server), the same
+// wiring the MyGo window uses at runtime — page fetch to folio://localhost/api/**,
+// Go proxy, server /api/**. Unlike proxy_test.go (fake upstream), this proves the
 // contract the SPA client (src/api/client.ts) depends on, end to end:
 //
 //   register 201 {token,user} · duplicate 409 username_taken ·
@@ -85,7 +85,7 @@ func buildAndStartServer(t *testing.T) string {
 }
 
 // apiCall issues one request the way the SPA does inside the MyGo shell — to
-// api://localhost<path> — through the desktop proxy, and returns the response.
+// folio://localhost/api<path> — through the desktop proxy, and returns the response.
 func apiCall(t *testing.T, proxy http.Handler, method, path, token string, body any) *httptest.ResponseRecorder {
 	t.Helper()
 	var reader *strings.Reader
@@ -98,7 +98,7 @@ func apiCall(t *testing.T, proxy http.Handler, method, path, token string, body 
 	} else {
 		reader = strings.NewReader("")
 	}
-	req := httptest.NewRequest(method, "api://localhost"+path, reader)
+	req := httptest.NewRequest(method, "folio://localhost/api"+path, reader)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -239,7 +239,7 @@ func TestDesktopProxyAgainstRealServer(t *testing.T) {
 
 	// Every authed family the desktop talks to rejects missing tokens with the
 	// documented 401 — including the DO-785 books routes reached through the
-	// same api:// proxy path (no S3 involved before the auth gate).
+	// same folio://api/ proxy path (no S3 involved before the auth gate).
 	for _, path := range []string{"/me", "/settings", "/books"} {
 		rec = apiCall(t, proxy, http.MethodGet, path, "", nil)
 		if rec.Code != http.StatusUnauthorized {
@@ -260,5 +260,5 @@ func TestDesktopProxyAgainstRealServer(t *testing.T) {
 		t.Fatalf("login unknown user: error code = %q, want invalid_credentials", code)
 	}
 
-	fmt.Println("desktop api:// proxy ↔ real server: register/login/me/settings/books contract OK")
+	fmt.Println("desktop folio://api/ proxy ↔ real server: register/login/me/settings/books contract OK")
 }

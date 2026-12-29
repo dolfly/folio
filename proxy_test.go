@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func TestNewAPIProxyForwardsToAPIPrefix(t *testing.T) {
+func TestNewAPIProxyForwardsAPIPathUnchanged(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/auth/login" {
 			t.Errorf("path = %q, want /api/auth/login", r.URL.Path)
@@ -25,8 +25,8 @@ func TestNewAPIProxyForwardsToAPIPrefix(t *testing.T) {
 		t.Fatalf("newAPIProxy: %v", err)
 	}
 
-	// The request the page makes to api://localhost/auth/login.
-	req := httptest.NewRequest(http.MethodPost, "api://localhost/auth/login", strings.NewReader(`{"username":"alice"}`))
+	// The request the page makes to folio://localhost/api/auth/login.
+	req := httptest.NewRequest(http.MethodPost, "folio://localhost/api/auth/login", strings.NewReader(`{"username":"alice"}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer tok")
 	rec := httptest.NewRecorder()
@@ -40,7 +40,10 @@ func TestNewAPIProxyForwardsToAPIPrefix(t *testing.T) {
 	}
 }
 
-func TestNewAPIProxyKeepsAnExistingAPIPath(t *testing.T) {
+func TestNewAPIProxyDropsAStrayServerPath(t *testing.T) {
+	// FOLIO_SERVER_URL is a bare origin; if it is misconfigured with a path
+	// (e.g. .../api), the proxy must not turn it into a second prefix — the
+	// request path already carries /api.
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/settings" {
 			t.Errorf("path = %q, want /api/settings", r.URL.Path)
@@ -53,7 +56,7 @@ func TestNewAPIProxyKeepsAnExistingAPIPath(t *testing.T) {
 		if err != nil {
 			t.Fatalf("newAPIProxy(%q): %v", target, err)
 		}
-		req := httptest.NewRequest(http.MethodGet, "api://localhost/settings", nil)
+		req := httptest.NewRequest(http.MethodGet, "folio://localhost/api/settings", nil)
 		rec := httptest.NewRecorder()
 		proxy.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {

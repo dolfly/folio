@@ -1,8 +1,9 @@
 // A thin HTTP client for the Folio server (DO-784, extended for books in
 // DO-788). The web build and the MyGo desktop shell share it; only the base URL
 // differs. Inside the shell the page cannot reach the server by a same-origin
-// path, so main.go serves the server under the `api://` scheme (see proxy.go),
-// and apiBase() picks that address; a plain browser uses its own origin's `/api`.
+// path, so main.go serves the server under the app's own `folio://` scheme at
+// `folio://api/…` (see proxy.go), and apiBase() picks that address; a plain
+// browser uses its own origin's `/api`.
 
 export interface ApiErrorBody {
   error: { code: string; message: string };
@@ -159,16 +160,19 @@ export function createClient(base: string, fetchFn: typeof fetch = fetch): Clien
  * Inside the MyGo shell the runtime is injected as `window.mygo`; the page is
  * then on a custom scheme (mygo://localhost on macOS/Linux) or on
  * http://mygo.localhost (Windows), and the server is reached through the
- * `api` scheme that proxy.go registered. Outside the shell the web build calls
- * its own origin's `/api` (a reverse proxy or Vite's dev proxy in front of the
- * server), or whatever VITE_API_BASE_URL pins it to.
+ * `folio` scheme's /api subtree that proxy.go registered: the API lives at
+ * folio://localhost/api (or http://folio.localhost/api on Windows), keeping
+ * the app's custom scheme `folio` rather than a generic `api`. Outside the
+ * shell the web build calls its own origin's `/api` (a reverse proxy or
+ * Vite's dev proxy in front of the server), or whatever VITE_API_BASE_URL
+ * pins it to.
  */
 export function apiBase(): string {
   if (typeof window !== 'undefined') {
     const w = window as unknown as { mygo?: unknown; __mygo?: unknown; location: Location };
     if (w.mygo || w.__mygo) {
       const scheme = w.location.protocol;
-      return scheme === 'http:' || scheme === 'https:' ? 'http://api.localhost' : 'api://localhost';
+      return scheme === 'http:' || scheme === 'https:' ? 'http://folio.localhost/api' : 'folio://localhost/api';
     }
   }
   return import.meta.env?.VITE_API_BASE_URL ?? '/api';
