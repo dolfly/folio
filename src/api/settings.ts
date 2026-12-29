@@ -49,6 +49,22 @@ export function applySettings(storage: StorageLike, settings: Record<string, str
 export type SyncDecision = { direction: 'pull' | 'push'; settings: Record<string, string> };
 
 /**
+ * Order-insensitive equality for two flat string maps. The server serialises
+ * settings in sorted-key order while `collectSettings()` follows
+ * `localStorage.key(i)` enumeration order, so comparing the two with
+ * `JSON.stringify` would report a spurious difference for identical settings
+ * and re-trigger a pull-and-reload loop (DO-774).
+ */
+export function settingsEqual(a: Record<string, string>, b: Record<string, string>): boolean {
+  const ak = Object.keys(a);
+  if (ak.length !== Object.keys(b).length) return false;
+  for (const k of ak) {
+    if (!Object.prototype.hasOwnProperty.call(b, k) || a[k] !== b[k]) return false;
+  }
+  return true;
+}
+
+/**
  * A non-empty server document is the source of truth (pull); an empty server
  * receives the local settings (push), the first upload. Matches the server's
  * whole-document contract: the client holds the entire settings map.
