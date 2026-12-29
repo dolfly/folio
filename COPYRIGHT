@@ -10,12 +10,14 @@ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public 
 
 These parts come from others and keep their own licences:
 
-  vendor/three        three.js, MIT License (vendor/three/LICENSE)
-  vendor/pdf-lib      pdf-lib, MIT License (vendor/pdf-lib/LICENSE.md)
-  vendor/pdfjs        PDF.js, Apache License 2.0 (vendor/pdfjs/LICENSE); its character maps and standard fonts have
-                      licences of their own (vendor/pdfjs/cmaps/LICENSE, vendor/pdfjs/standard_fonts/LICENSE_*)
-  fonts               the interface's typefaces, SIL Open Font License 1.1 (fonts/LICENSE-*.txt)
-  assets/type         the books' typefaces, word division and scenes.txt: see assets/type/LICENSES.txt
-  assets/catalogue    lists made from what the libraries publish: see assets/catalogue/README.txt
+  src/vendor/three    three.js, MIT License (src/vendor/three/LICENSE)
+  src/vendor/pdf-lib  pdf-lib, MIT License (src/vendor/pdf-lib/LICENSE.md)
+  src/vendor/pdfjs    PDF.js, Apache License 2.0 (src/vendor/pdfjs/LICENSE); its character maps and standard
+                      fonts have licences of their own (public/vendor/pdfjs/cmaps/LICENSE,
+                      public/vendor/pdfjs/standard_fonts/LICENSE_*)
+  public/fonts        the interface's typefaces, SIL Open Font License 1.1 (public/fonts/LICENSE-*.txt)
+  public/assets/type  the books' typefaces, word division and scenes.txt: see public/assets/type/LICENSES.txt
+  public/assets/catalogue
+                      lists made from what the libraries publish: see public/assets/catalogue/README.txt
 
 Books fetched through the catalogue are not part of Folio and stand under the terms their files name.

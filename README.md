@@ -1,45 +1,53 @@
-# Folio
+# Folio (SPA)
 
-3D 书架与阅读器：把你自己书柜里的 PDF / EPUB / TXT / Markdown 摆进三维书架，翻页、手写批注、高亮、离线阅读。纯前端静态 PWA（`index.html` + `js/` / `css/` / `sw.js` / `manifest.webmanifest`）+ Electron 桌面壳（`desktop/`），**无服务端**。
+A 3D bookshelf and reader for your own PDF, EPUB and text files — rebuilt as a
+**Vue 3 + Vite single-page application**.
 
-- 上游：[proclus381/folio](https://github.com/proclus381/folio)（GPL-3.0）
-- 本仓库：`dolfly/folio`，上游的协作 fork
+This branch (`spa`) is a clean-slate rewrite of Folio's web front-end. The original
+vanilla ES-module engine (the WebGL shelf, the reader, EPUB/TXT/PDF parsing) is migrated
+verbatim into the Vite project; the Vue 3 shell, Pinia state and Vue Router URL structure
+wrap it.
 
-## 分支策略
+## Features
 
-| 分支 | 用途 | 约定 |
-| --- | --- | --- |
-| `main` | 上游镜像同步 | 跟踪上游 `proclus381/folio` 的 `main`，只做镜像同步，不直接提交 fork 自有改动 |
-| `dev` | fix 开发与发布 | fork 自有功能开发与 fix 发布，发版、打 tag 均在此分支 |
+- 3D bookshelf with grouping, ordering, lighting and room themes
+- Import PDF, EPUB, TXT/Markdown, and folders (as shelves)
+- Reader with 3D page turning (three.js), highlighter, pen/pencil, notes and bookmarks
+- Typesetting and font controls, backup (ZIP) import/export
+- Offline PWA (service worker + IndexedDB; files never leave the device)
 
-## 资源与入口
+## Development
 
-- 静态资源 / 用户上传资源：经 `rc` 在 fnnas 上管理 `folio` bucket，外网域名 `folio.s3.cofire.cn`（配 CORS）
-- 公开访问入口：`folio.n.cofire.cn`（ngxmcp 代理 + 跨域；纯前端静态站点，不启用服务端 / docker compose 部署）
-
-## 版本号规范
-
-沿用 multica 项目的版本号规范：`vX.Y.Z-fix.N`
-
-- 基础版本号跟随上游 `vX.Y.Z`（如 `v1.0.3`）
-- fork 的 fix / patch 发布使用 `vX.Y.Z-fix.N`（如 `v1.0.3-fix.1`），标记为 prerelease，不占 Latest
-
-## 上游同步机制
-
-`main` 只做上游镜像同步；fork 自有改动一律进 `dev`，经 PR 合并。
-
-```bash
-git remote add upstream https://github.com/proclus381/folio.git
-git fetch upstream
-git checkout main
-git merge --no-ff upstream/main   # 保留分叉历史，便于回溯
-git push origin main
+```sh
+npm install
+npm run dev          # start the dev server
+npm run typecheck    # vue-tsc --noEmit
+npm run lint         # eslint
+npm test             # vitest (unit tests)
+npm run build        # typecheck + production build → dist/
+npm run preview      # serve the production build
 ```
 
-## 桌面发布
+## Layout
 
-桌面端（`desktop/`）为 Electron 壳，沿用上游发布机制：新增版本说明 `desktop/releases/<version>.md`（如 `1.0.3-fix.1.md`）后，由 GitHub Actions（`.github/workflows/desktop.yml`）构建 win / mac / linux 安装包并发布 GitHub Release；版本号由发布流程注入（`package.json` 内 `version` 为占位 `0.0.0`）。
+```
+index.html           Vite entry (mounts the Vue app)
+src/
+  main.ts            Vue bootstrap (+ service-worker registration)
+  App.vue            <RouterView>
+  views/LibraryView.vue   the static DOM shell + the engine bridge
+  router/            shelf (#/) and reader (#/book/:id) routes
+  stores/            Pinia snapshot of mode / theme / current book
+  styles/app.css     the app's stylesheet
+  engine/            the migrated 3D engine (verbatim ES modules)
+  vendor/            vendored three.js, PDF.js, pdf-lib (bundled)
+public/              static assets: fonts, icons, textures, pdf.js worker/cmaps
+docs/spa-architecture.md   design notes
+```
+
+See [docs/spa-architecture.md](docs/spa-architecture.md) for the architecture and migration notes.
 
 ## License
 
-GPL-3.0，见 [LICENSE](LICENSE) 与 [COPYRIGHT](COPYRIGHT)。
+GPL-3.0-only. See [LICENSE](LICENSE) and [COPYRIGHT](COPYRIGHT) for the third-party
+notices (three.js, PDF.js, pdf-lib, fonts, and the type assets).

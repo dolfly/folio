@@ -7,7 +7,7 @@ import { bookDims } from './book3d.js';
 import { coverArt, spineArt } from './stamping.js';
 import * as store from './store.js';
 
-const at = (name) => new URL(`../assets/ui/${name}.webp`, import.meta.url).href;
+const at = (name) => import.meta.env.BASE_URL + `assets/ui/${name}.webp`;
 
 /** One picture of a strip of `n`, as a style. */
 // (over: a little larger than its place, so that nothing of its neighbours shows at the edge)

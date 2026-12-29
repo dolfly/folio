@@ -1838,21 +1838,21 @@ class App {
   }
 }
 
-const app = new App();
-window.folio = app;
-app.init().catch((err) => {
-  console.error(err);
-  document.body.insertAdjacentHTML('beforeend', `<p style="position:fixed;left:16px;bottom:60px;font:12px monospace">Could not start: ${String(err.message || err)}</p>`);
-});
-
-// Offline support. Service workers need a secure context (https:// or localhost); add ?dev to the URL
-// while editing the app so a cached copy never shadows your changes.
-if ('serviceWorker' in navigator && window.isSecureContext) {
-  if (!new URLSearchParams(location.search).has('dev')) navigator.serviceWorker.register('sw.js').catch(() => {});
-  else
-    // ?dev: let go of a worker registered on an earlier visit, so its cache can't serve old files
-    navigator.serviceWorker
-      .getRegistrations()
-      .then((regs) => regs.forEach((r) => r.unregister()))
-      .catch(() => {});
+/**
+ * Start Folio: build the WebGL bookshelf/reader and drive the DOM (canvas, bars, trays and panels).
+ * Called from the Vue app once the DOM is mounted. Returns the running App for tooling/state access.
+ */
+export function boot() {
+  if (window.folio) return Promise.resolve(window.folio);
+  const app = new App();
+  window.folio = app;
+  return app
+    .init()
+    .then(() => app)
+    .catch((err) => {
+      console.error(err);
+      document.body.insertAdjacentHTML('beforeend', `<p style="position:fixed;left:16px;bottom:60px;font:12px monospace">Could not start: ${String(err.message || err)}</p>`);
+      throw err;
+    });
 }
+
