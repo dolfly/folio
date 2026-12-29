@@ -13,7 +13,22 @@ self.addEventListener('install', (e) => {
   e.waitUntil(
     caches
       .open(CACHE)
-      .then((c) => c.addAll(CORE))
+      .then((cache) =>
+        Promise.all(
+          CORE.map((url) => {
+            // `cache: 'reload'` bypasses the browser's HTTP cache, so a new worker
+            // never precaches an old index.html the browser still holds (the page is
+            // served without Cache-Control, so the heuristic HTTP cache can outlive a
+            // deploy). A stale precached shell would otherwise keep the old bundle
+            // running forever — DO-774.
+            const request = new Request(url, { cache: 'reload' });
+            return fetch(request).then((res) => {
+              if (!res.ok) throw new Error(`precache ${url} failed: ${res.status}`);
+              return cache.put(request, res);
+            });
+          }),
+        ),
+      )
       .then(() => self.skipWaiting()),
   );
 });
