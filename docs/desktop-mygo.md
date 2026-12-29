@@ -21,16 +21,17 @@
 沿用 DO-783 的双层结构（Vue 外壳 + 命令式引擎）。桌面端不在 Go 侧重建任何 UI，而是：
 
 - `mygo.json` 声明 `buildCommand: npm run build`、`frontendDist: dist`、`devUrl: http://localhost:5173`、`devCommand: npm run dev`、`out: build`——mygo 在打包时先跑 `npm run build` 得到 SPA 的 `dist/`，再把它内嵌进二进制。
-- `main.go` 只做三件事：注册 `folio://api/` 反向代理、开一个窗口加载 `mygo://localhost/`、`App.Run()`。
-- 窗口在 macOS/Linux 上以 `mygo://localhost` 为源、Windows 上以 `http://mygo.localhost` 为源（WebView2），页面内容就是 `dist/index.html`。
+- `main.go` 只做三件事：`mygo.SetFrontendScheme("folio")`、注册 `folio://` 处理器（`newFolioHandler`，页面 + `/api` 反向代理）、开一个窗口加载 `/`、`App.Run()`。
+- 窗口在 macOS/Linux 上以 `folio://localhost` 为源、Windows 上以 `http://folio.localhost` 为源（WebView2），页面内容就是 `dist/index.html`（DO-792 起页面源也统一到 `folio://`，见 §2.2）。
 
 这样 SPA 的渲染、3D 书架、阅读器、面板全部复用，行为与 Web 版一致（验收标准一）。
 
-### 2.2 服务端接入：`folio://api/` 自定义协议反向代理
+### 2.2 服务端接入：`folio://` 单一方案，`/api` 子树反向代理
 
-页面源是 `mygo://localhost`，无法用同源 `/api` 访问服务端。因此 Go 壳把 API 挂在应用自身的 `folio` 协议下（`folio://api/`），而非一个与 App 身份无关的通用 `api` 协议：
+DO-792 起，页面源与 API 统一到应用自身的 `folio` 方案：页面在 `folio://localhost/`、API 在 `folio://localhost/api`（同一 scheme + host，同源），不再用与 App 身份无关的默认 `mygo://` 或通用 `api://`。服务端仍是独立进程，页面无法直连，因此 Go 壳在 `folio://` 方案下用 `newFolioHandler` 分流：`/api/**` 反向代理到 gin 服务端，其余路径回退到内嵌 SPA（`mygo.FrontendFS()`）。
 
-- `protocol.Handle("folio", proxy)` 把页面发往 `folio://localhost/api/**` 的请求转给 gin 服务端。
+- `mygo.SetFrontendScheme("folio")` 让窗口 URL `/` 解析为 `folio://localhost/`（DO-792 在 `dolfly/mygo` fork 新增的 API，见 §3）。
+- `protocol.Handle("folio", newFolioHandler(proxy))` 把 `folio://localhost/api/**` 转给 gin 服务端、其余交给 `protocol.FileServer(mygo.FrontendFS())`。
 - `proxy.go` 的 `newAPIProxy(serverURL)` 把请求路径**原样转发**：`folio://localhost/api/auth/login` → `POST {server}/api/auth/login`（路径已自带 `/api` 前缀），即页面仍使用服务端文档里的路由（`/auth/login`、`/me`、`/settings`），与 Web 版共用同一套 API 客户端。
 - 服务端地址来自环境变量 `FOLIO_SERVER_URL`，默认 `http://127.0.0.1:8080`（单机部署时本机服务端）。
 - 反向代理透明转发 `Authorization` 等请求头，令牌由页面持有、Go 壳不存任何状态。
@@ -43,8 +44,8 @@
 
 | 环境 | 页面源 | API 基址 |
 |---|---|---|
-| mygo 桌面（macOS/Linux） | `mygo://localhost` | `folio://localhost/api` |
-| mygo 桌面（Windows） | `http://mygo.localhost` | `http://folio.localhost/api` |
+| mygo 桌面（macOS/Linux） | `folio://localhost` | `folio://localhost/api` |
+| mygo 桌面（Windows） | `http://folio.localhost` | `http://folio.localhost/api` |
 | Web 端 | 自身源 | `/api`（或 `VITE_API_BASE_URL`） |
 
 判定方式：存在注入的 `window.mygo` 运行时即视为 mygo 内；再按页面协议是否为 `http(s)` 区分 Windows 与自定义协议。Web 开发时 `vite.config.ts` 增加 `/api → 127.0.0.1:8080` 的代理，纯浏览器调试也能连本机服务端。服务端契约（错误信封 `{error:{code,message}}`、`POST /auth/login|register`、`GET/PUT /settings`、`GET /me`）与 DO-784 的 `server/docs/design.md` §5 一致，已实测核对。
@@ -80,7 +81,7 @@
 
 **产物**（实测 `mygo build`）：Linux（amd64/arm64）产出可执行文件、`.deb`、`.rpm`、`.tar.gz`（含 `install.sh`）、`PKGBUILD`、`.desktop`、各尺寸图标；Windows（amd64/arm64）产出 `Folio.exe` 与 NSIS 安装包（`-setup-*.exe`，需装 `makensis`）；macOS 产出 `.app` 与 `.dmg`（需 macOS 构建机）。Go 无 cgo，Windows 可由 Linux runner 交叉编译。
 
-**CLI 版本钉死**：`go.mod` `require github.com/egoist/mygo v1.0.0-beta.18`，构建用 `go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.18 build`。模板脚手架（`mygo init`）暂不可用：模板要求 `mygo-runtime@^1.0.0-beta.18`，而 npm 上 `mygo-runtime` 最新仅 `1.0.0-beta.17`，故本项目**不依赖** `mygo-runtime`（基址判定用 `window.mygo` 运行时探测，见 §2.3）。
+**依赖版本（DO-792）**：`go.mod` 用 `replace github.com/egoist/mygo => github.com/dolfly/mygo v1.0.0-beta.18-fix.1`（fork 的 fix 版本，新增 `SetFrontendScheme` / `FrontendFS`，模块路径仍为 `github.com/egoist/mygo`；fork 的 `main` 只镜像上游、`dev` 为发布线）。构建仍用 `go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.18 build`——CLI 只是构建编排器（生成 SPA 内嵌代码并编译本树），真正链接进二进制的是经 `go.mod` replace 后的 fork 库；因 fork 保持上游模块路径，无法以 `github.com/dolfly/mygo/cmd/mygo@<版本>` 直接引用 CLI。模板脚手架（`mygo init`）暂不可用：模板要求 `mygo-runtime@^1.0.0-beta.18`，而 npm 上 `mygo-runtime` 最新仅 `1.0.0-beta.17`，故本项目**不依赖** `mygo-runtime`（基址判定用 `window.mygo` 运行时探测，见 §2.3）。
 
 ## 4. 发布机制
 

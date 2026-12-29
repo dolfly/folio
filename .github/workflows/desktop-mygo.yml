@@ -87,6 +87,12 @@ jobs:
       - name: Install NSIS (for the Windows installer)
         run: sudo apt-get update && sudo apt-get install -y nsis
       - name: Build Linux and Windows
+        # The mygo CLI is just the build orchestrator (generates the SPA embed
+        # and compiles this tree); the library that links in comes from go.mod's
+        # replace of egoist/mygo with the dolfly/mygo fork (DO-792). The CLI
+        # itself stays pinned to upstream beta.18 — the fork keeps the upstream
+        # module path, so it cannot be referenced as
+        # github.com/dolfly/mygo/cmd/mygo@<version>.
         run: go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.18 build -platform "linux/amd64,windows/amd64"
       - name: Smoke-test the Linux app
         run: |
