@@ -99,6 +99,14 @@ function fakeServer(serverSettings: Record<string, string>) {
       server.settings = { ...settings };
       return Promise.resolve({ settings: { ...settings } });
     },
+    // Books methods are part of the Client contract (DO-788) but are never
+    // exercised by the settings sync under test.
+    uploadBook: () => Promise.reject(new Error('unused')),
+    listBooks: () => Promise.reject(new Error('unused')),
+    getBook: () => Promise.reject(new Error('unused')),
+    updateBook: () => Promise.reject(new Error('unused')),
+    deleteBook: () => Promise.reject(new Error('unused')),
+    downloadBook: () => Promise.reject(new Error('unused')),
   };
   return { client, server, calls };
 }

@@ -1,8 +1,8 @@
-// A thin HTTP client for the Folio server (DO-784). The web build and the
-// MyGo desktop shell share it; only the base URL differs. Inside the shell the
-// page cannot reach the server by a same-origin path, so main.go serves the
-// server under the `api://` scheme (see proxy.go), and apiBase() picks that
-// address; a plain browser uses its own origin's `/api`.
+// A thin HTTP client for the Folio server (DO-784, extended for books in
+// DO-788). The web build and the MyGo desktop shell share it; only the base URL
+// differs. Inside the shell the page cannot reach the server by a same-origin
+// path, so main.go serves the server under the `api://` scheme (see proxy.go),
+// and apiBase() picks that address; a plain browser uses its own origin's `/api`.
 
 export interface ApiErrorBody {
   error: { code: string; message: string };
@@ -36,6 +36,32 @@ export interface SettingsResult {
   updatedAt?: string;
 }
 
+/** A book as the server exposes it (DO-785). `s3_key` and `user_id` never leave the server. */
+export interface Book {
+  id: number;
+  title: string;
+  author: string;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BookResult {
+  book: Book;
+}
+
+export interface BookListResult {
+  books: Book[];
+}
+
+/** The descriptive metadata a client can set for a book. */
+export interface BookMeta {
+  title?: string;
+  author?: string;
+}
+
 export interface Client {
   readonly base: string;
   login(username: string, password: string): Promise<AuthResult>;
@@ -43,19 +69,37 @@ export interface Client {
   me(token: string): Promise<{ user: User }>;
   getSettings(token: string): Promise<SettingsResult>;
   putSettings(token: string, settings: Record<string, string>): Promise<SettingsResult>;
+  uploadBook(token: string, file: Blob, meta?: BookMeta): Promise<BookResult>;
+  listBooks(token: string): Promise<BookListResult>;
+  getBook(token: string, id: number | string): Promise<BookResult>;
+  updateBook(token: string, id: number | string, meta: BookMeta): Promise<BookResult>;
+  deleteBook(token: string, id: number | string): Promise<void>;
+  downloadBook(token: string, id: number | string): Promise<Blob>;
+}
+
+/** Parse a JSON body, turning the server's error envelope into an ApiError. */
+async function jsonResult<T>(res: Response): Promise<T> {
+  const data = (await res.json().catch(() => ({}))) as ApiErrorBody | T;
+  if (!res.ok) {
+    const err = (data as ApiErrorBody).error;
+    throw new ApiError(res.status, err?.code ?? 'unknown', err?.message ?? `Request failed (${res.status})`);
+  }
+  return data as T;
 }
 
 export function createClient(base: string, fetchFn: typeof fetch = fetch): Client {
   const url = (path: string) => base.replace(/\/+$/, '') + path;
+  const bookPath = (id: number | string) => `/books/${encodeURIComponent(String(id))}`;
+  const bearer = (token: string | undefined): Record<string, string> =>
+    token ? { Authorization: `Bearer ${token}` } : {};
 
   async function request<T>(
     method: string,
     path: string,
     opts: { body?: unknown; token?: string } = {},
   ): Promise<T> {
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = bearer(opts.token);
     if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
-    if (opts.token) headers['Authorization'] = `Bearer ${opts.token}`;
 
     const res = await fetchFn(url(path), {
       method,
@@ -63,12 +107,7 @@ export function createClient(base: string, fetchFn: typeof fetch = fetch): Clien
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
     });
 
-    const data = (await res.json().catch(() => ({}))) as ApiErrorBody | T;
-    if (!res.ok) {
-      const err = (data as ApiErrorBody).error;
-      throw new ApiError(res.status, err?.code ?? 'unknown', err?.message ?? `Request failed (${res.status})`);
-    }
-    return data as T;
+    return jsonResult<T>(res);
   }
 
   return {
@@ -78,6 +117,39 @@ export function createClient(base: string, fetchFn: typeof fetch = fetch): Clien
     me: (token) => request('GET', '/me', { token }),
     getSettings: (token) => request('GET', '/settings', { token }),
     putSettings: (token, settings) => request('PUT', '/settings', { body: { settings }, token }),
+
+    // Books (DO-785 contract). Upload is multipart so it cannot go through
+    // request(); download returns bytes so it parses a Blob, not JSON.
+    uploadBook: async (token, file, meta = {}) => {
+      const form = new FormData();
+      form.append('file', file);
+      if (meta.title) form.append('title', meta.title);
+      if (meta.author) form.append('author', meta.author);
+      const res = await fetchFn(url('/books'), {
+        method: 'POST',
+        headers: bearer(token),
+        body: form,
+      });
+      return jsonResult<BookResult>(res);
+    },
+    listBooks: (token) => request('GET', '/books', { token }),
+    getBook: (token, id) => request('GET', bookPath(id), { token }),
+    updateBook: (token, id, meta) => request('PATCH', bookPath(id), { body: meta, token }),
+    deleteBook: async (token, id) => {
+      await request('DELETE', bookPath(id), { token });
+    },
+    downloadBook: async (token, id) => {
+      const res = await fetchFn(url(bookPath(id) + '/content'), {
+        method: 'GET',
+        headers: bearer(token),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as ApiErrorBody;
+        const err = data.error;
+        throw new ApiError(res.status, err?.code ?? 'unknown', err?.message ?? `Request failed (${res.status})`);
+      }
+      return res.blob();
+    },
   };
 }
 

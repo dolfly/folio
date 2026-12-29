@@ -6,6 +6,7 @@ import { boot } from '@/engine/main.js';
 import type { FolioApp } from '@/engine/main.js';
 import type { AppMode } from '@/stores/app';
 import AccountButton from '@/components/AccountButton.vue';
+import BooksPanel from '@/components/BooksPanel.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -120,6 +121,7 @@ onBeforeUnmount(() => {
       <button type="button" class="ib" id="details-btn" data-i="info" data-n="About this book"></button>
       <button type="button" class="ib" id="light-btn" data-n="Light and room" aria-haspopup="true" aria-expanded="false"><span data-i="lamp"></span><span id="light-time"></span></button>
       <button type="button" class="ib s" id="add-btn" data-i="plus" data-n="Add books" aria-haspopup="true" aria-expanded="false"></button>
+      <BooksPanel />
       <AccountButton />
       <button type="button" class="ib" id="settings-btn" data-i="settings" data-n="Settings"></button>
     </div>
