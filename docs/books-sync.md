@@ -85,14 +85,16 @@ state：`books[]`、`loaded`、`busy`、`error`；getter：`count`。
 - **下载回本机，而非自动并入本地书架**：引擎的本地库（IndexedDB，`src/engine/store.js`）与导入管线（`importFiles`）是命令式引擎的内部实现，`boot()` 未暴露「把 File 导入书架」的公共入口。本卡让下载落到磁盘，用户沿用既有「Add books」导入；「下载后自动上书架」需在引擎暴露导入接口后另卡实现（见 §7）。
 - **上传标题/作者后置编辑**：上传只传文件，title/author 在列表行内补填（PATCH），符合服务端「上传可选元数据、之后可改」的契约，也简化上传 UI。
 - **draft 而非直接绑 store**：编辑期间不污染权威列表，刷新/换端一致性由「保存才 PATCH、PATCH 成功才回写」保证。
+- **Service Worker 不缓存 `/api/*`**：`public/sw.js` 的 cache-first fetch 处理器对同源 GET 一律缓存，首次（上传前）空 `/api/books` 列表会被永久缓存，刷新即读到陈旧空列表（`rd_test` 实测定标）。修复：`pathname.startsWith('/api')` 直接放行（network-only），并 bump `VERSION` 到 `folio-spa-2` 清掉旧缓存；`/api/settings`、`/api/books/:id/content` 一并受益。
 
 ## 6. 测试策略
 
-Vitest（Node 环境）新增 21 例，共 104 例：
+Vitest（Node 环境）新增 27 例，共 110 例：
 
 - `test/books-api.test.ts`（8）：客户端 books 方法——列表带 token、multipart 上传（字段、空 title/author 不附）、PATCH 编码 id、DELETE 204、下载返回 Blob、下载/上传错误信封 → `ApiError`。
 - `test/books-store.test.ts`（6）：未登录拒绝、refresh 载入、upload 头插、updateMeta 替换、remove 过滤、download 返回字节 + 文件名。
 - `test/books-meta.test.ts`（7）：trim、2000 字符边界（含 trim 后测量）、`formatBytes`（B/KB/MB/GB、非有限值钳 0）、`downloadFilename` 回退。
+- `test/sw-api-bypass.test.ts`（6）：在最小沙箱里加载真实的 `public/sw.js`，验证 `/api/*` GET 不被 cache-first 应答、非 API 资产仍缓存、非 GET/跨域放行、`VERSION` 已 bump。
 
 同时 `test/settings-sync.test.ts` 的假 `Client` 补齐新增 books 方法的 stub（保持类型完备）。
 
@@ -106,5 +108,5 @@ Vitest（Node 环境）新增 21 例，共 104 例：
 ## 8. 验收对照
 
 - 登录后上传书籍文件，成功后云端（S3 + 元数据）可见、换端可恢复：`BooksPanel` 上传 → `POST /books` 落 S3 + 元数据 → 列表 `GET /books` 可见 → 下载 `GET /books/:id/content` 落回本机。✓
-- 描述信息修改后同步云端，刷新/换端读回一致：行内 title/author 编辑 → `PATCH /books/:id` → 列表回写；服务端为唯一事实源，刷新重新 `GET` 读回。✓
+- 描述信息修改后同步云端，刷新/换端读回一致：行内 title/author 编辑 → `PATCH /books/:id` → 列表回写；服务端为唯一事实源，刷新重新 `GET` 读回；SW 不再缓存 `/api/*`，刷新不会被陈旧缓存遮蔽。✓
 - 未登录不可上传/读取他人书籍：UI 门控 + `_requireToken()` + Bearer token + 服务端按用户隔离。✓
