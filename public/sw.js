@@ -1,7 +1,11 @@
 // Folio's offline cache. The app is versioned as a whole: the entry point and the page shell are
 // precached at install, and every other asset (Vite's hashed JS/CSS chunks, fonts, textures, …) is
 // cached as it is first fetched — so after one successful load the shelf and reader work offline.
-const VERSION = 'folio-spa-2';
+//
+// VERSION is a placeholder replaced at build time (scripts/sw-version.mjs) with a per-build id
+// (e.g. the git short sha). Browsers only install a new service worker when its bytes change, so
+// every build must produce a different version or old clients keep serving the stale cache.
+const VERSION = '__FOLIO_SW_VERSION__';
 const CACHE = 'folio-' + VERSION;
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 

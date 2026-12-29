@@ -80,9 +80,9 @@ describe('service worker /api bypass', () => {
     expect(dispatch(loadSwListeners(), 'http://other.example/api/books')).toBe(false);
   });
 
-  it('bumps the cache version so the stale api cache is purged', () => {
+  it('carries a build-time version placeholder, not a hardcoded version', () => {
     const src = SW_SRC();
-    expect(src).toContain("const VERSION = 'folio-spa-2';");
-    expect(src).not.toContain("'folio-spa-1'");
+    expect(src).toContain("const VERSION = '__FOLIO_SW_VERSION__';");
+    expect(src).not.toMatch(/const VERSION = 'folio-spa-\d'/);
   });
 });
