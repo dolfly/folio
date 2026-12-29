@@ -1,0 +1,5 @@
+# E2E runtime artifacts (generated, never committed)
+fixtures/
+downloaded-backup.zip
+e2e-results.json
+__pycache__/
