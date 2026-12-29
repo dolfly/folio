@@ -1,0 +1,8 @@
+# SQLite databases and their WAL/SHM sidecars stay local.
+/data/
+*.db
+*.db-wal
+*.db-shm
+
+# Local build output (CI builds it into the workspace too).
+/folio-server
