@@ -11,7 +11,7 @@ const fold = (s) => s.normalize('NFD').replace(/[\u0300-\u036f\u0591-\u05c7\u064
 /** A list: its lines, and the same folded. */
 function open(name) {
   if (!lists.has(name))
-    lists.set(name, fetch(new URL(`../assets/catalogue/${name}.txt`, import.meta.url)).then(async (r) => {
+    lists.set(name, fetch(import.meta.env.BASE_URL + `assets/catalogue/${name}.txt`).then(async (r) => {
       if (!r.ok) throw new Error(`${name}: ${r.status}`);
       // (a copy of Folio that has been through Windows may end its lines with \r: it isn't part of an address)
       const text = (await r.text()).replace(/\r/g, '').trimEnd();

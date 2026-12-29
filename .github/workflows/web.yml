@@ -1,0 +1,43 @@
+# Builds the SPA and runs the self-test gate (lint, typecheck, unit tests), then
+# uploads the production build as an artifact. This is the build pipeline for the
+# `spa` front-end; the dist/ folder is the deployable, compressed static bundle.
+name: Web
+
+on:
+  push:
+    branches: ['spa']
+  pull_request:
+    branches: ['dev']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Upload dist
+        uses: actions/upload-artifact@v7
+        with:
+          name: folio-spa-dist
+          path: dist/
+          if-no-files-found: error

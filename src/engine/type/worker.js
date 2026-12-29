@@ -11,9 +11,10 @@ import { isReadingFile, isTei, readReadingFile, readTei } from './tei.js';
 import { Book, plainOf } from './compose.js';
 import { Columns } from './columns.js';
 
-const dir = new URL('../../assets/type/', import.meta.url);
+// The typefaces and hyphenation patterns live in public/assets/type (served at the app base).
+const dir = import.meta.env.BASE_URL + 'assets/type/';
 async function get(name) {
-  const r = await fetch(new URL(name, dir));
+  const r = await fetch(dir + name);
   if (!r.ok) throw new Error(`${name} is missing`);
   return r;
 }
