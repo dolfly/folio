@@ -62,7 +62,28 @@ func TestParseRejectsTampered(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Issue: %v", err)
 	}
-	tampered := token[:len(token)-1] + "0"
+
+	// Tamper the payload segment, not the signature. Flipping a payload
+	// character always changes the bytes that were signed, so verification
+	// must fail deterministically. (Tampering the signature's final base64url
+	// char can be a no-op: its low two bits are padding, so the decoded bytes
+	// sometimes don't change — the old test was flaky for exactly that reason.)
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		t.Fatalf("token has %d segments, want 3", len(parts))
+	}
+	payload := []byte(parts[1])
+	if len(payload) == 0 {
+		t.Fatal("token payload segment is empty")
+	}
+	if payload[0] == 'A' {
+		payload[0] = 'B'
+	} else {
+		payload[0] = 'A'
+	}
+	parts[1] = string(payload)
+	tampered := strings.Join(parts, ".")
+
 	if _, err := tm.Parse(tampered); err != ErrInvalidToken {
 		t.Errorf("Parse tampered token = %v, want ErrInvalidToken", err)
 	}
