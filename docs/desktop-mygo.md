@@ -21,21 +21,21 @@
 沿用 DO-783 的双层结构（Vue 外壳 + 命令式引擎）。桌面端不在 Go 侧重建任何 UI，而是：
 
 - `mygo.json` 声明 `buildCommand: npm run build`、`frontendDist: dist`、`devUrl: http://localhost:5173`、`devCommand: npm run dev`、`out: build`——mygo 在打包时先跑 `npm run build` 得到 SPA 的 `dist/`，再把它内嵌进二进制。
-- `main.go` 只做三件事：注册 `api://` 反向代理、开一个窗口加载 `mygo://localhost/`、`App.Run()`。
+- `main.go` 只做三件事：注册 `folio://api/` 反向代理、开一个窗口加载 `mygo://localhost/`、`App.Run()`。
 - 窗口在 macOS/Linux 上以 `mygo://localhost` 为源、Windows 上以 `http://mygo.localhost` 为源（WebView2），页面内容就是 `dist/index.html`。
 
 这样 SPA 的渲染、3D 书架、阅读器、面板全部复用，行为与 Web 版一致（验收标准一）。
 
-### 2.2 服务端接入：`api://` 自定义协议反向代理
+### 2.2 服务端接入：`folio://api/` 自定义协议反向代理
 
-页面源是 `mygo://localhost`，无法用同源 `/api` 访问服务端。因此 Go 壳注册一个自定义协议 `api`：
+页面源是 `mygo://localhost`，无法用同源 `/api` 访问服务端。因此 Go 壳把 API 挂在应用自身的 `folio` 协议下（`folio://api/`），而非一个与 App 身份无关的通用 `api` 协议：
 
-- `protocol.Handle("api", proxy)` 把页面发往 `api://localhost/**` 的请求转给 gin 服务端。
-- `proxy.go` 的 `newAPIProxy(serverURL)` 把目标路径补齐为服务端的 `/api` 根：`api://localhost/auth/login` → `POST {server}/api/auth/login`，即页面仍使用服务端文档里的路由（`/auth/login`、`/me`、`/settings`），与 Web 版共用同一套 API 客户端。
+- `protocol.Handle("folio", proxy)` 把页面发往 `folio://localhost/api/**` 的请求转给 gin 服务端。
+- `proxy.go` 的 `newAPIProxy(serverURL)` 把请求路径**原样转发**：`folio://localhost/api/auth/login` → `POST {server}/api/auth/login`（路径已自带 `/api` 前缀），即页面仍使用服务端文档里的路由（`/auth/login`、`/me`、`/settings`），与 Web 版共用同一套 API 客户端。
 - 服务端地址来自环境变量 `FOLIO_SERVER_URL`，默认 `http://127.0.0.1:8080`（单机部署时本机服务端）。
 - 反向代理透明转发 `Authorization` 等请求头，令牌由页面持有、Go 壳不存任何状态。
 
-自定义协议同时解掉两个问题：跨源（CORS）与服务端地址硬编码（页面只认 `api://localhost`，地址只在 `FOLIO_SERVER_URL` 一处配置）。
+自定义协议同时解掉两个问题：跨源（CORS）与服务端地址硬编码（页面只认 `folio://localhost/api`，地址只在 `FOLIO_SERVER_URL` 一处配置）。
 
 ### 2.3 API 客户端：一处代码，两种基址
 
@@ -43,8 +43,8 @@
 
 | 环境 | 页面源 | API 基址 |
 |---|---|---|
-| mygo 桌面（macOS/Linux） | `mygo://localhost` | `api://localhost` |
-| mygo 桌面（Windows） | `http://mygo.localhost` | `http://api.localhost` |
+| mygo 桌面（macOS/Linux） | `mygo://localhost` | `folio://localhost/api` |
+| mygo 桌面（Windows） | `http://mygo.localhost` | `http://folio.localhost/api` |
 | Web 端 | 自身源 | `/api`（或 `VITE_API_BASE_URL`） |
 
 判定方式：存在注入的 `window.mygo` 运行时即视为 mygo 内；再按页面协议是否为 `http(s)` 区分 Windows 与自定义协议。Web 开发时 `vite.config.ts` 增加 `/api → 127.0.0.1:8080` 的代理，纯浏览器调试也能连本机服务端。服务端契约（错误信封 `{error:{code,message}}`、`POST /auth/login|register`、`GET/PUT /settings`、`GET /me`）与 DO-784 的 `server/docs/design.md` §5 一致，已实测核对。
@@ -103,14 +103,14 @@ mygo 内置更新器，签名更新清单（`mygo-update.key` 私钥签、应用
 
 ## 6. 测试与验证
 
-- **Go**（`proxy_test.go`）：`api://` 请求路径补齐为 `/api/*`、`Authorization` 等头透传、目标 URL 尾斜杠 / 已带 `/api` 的处理、非法 URL 报错。
+- **Go**（`proxy_test.go`）：`folio://localhost/api/*` 请求路径原样转发到 `/api/*`、`Authorization` 等头透传、目标 URL 带路径时被忽略（不产生二次前缀）、非法 URL 报错。
 - **SPA**（`test/api-client.test.ts`、`test/settings-sync.test.ts`、`test/sync-watch.test.ts`）：客户端 URL/方法/头/体、错误信封解析；设置键过滤 / 收集 / 应用、同步方向决策；auth store 拉 / 推 / 去重 / 会话恢复；监视器防抖 / 过滤 / 卸载。
 - **端到端核对**（本地实测）：构建并启动 DO-784 服务端，`curl` 验证 `register/login/me/get/put settings` 与错误信封，与客户端实现逐字段一致。
 - **构建**：`npm run build`（126 模块）通过；`mygo build` 产出 Linux + Windows 全量产物；`go test ./...`、`npm test`（83 例）、`npm run lint`、`npm run typecheck` 全绿。
 
 ## 7. 遗留与后续
 
-1. **书籍接入**：服务端书籍 / S3 接口在 DO-785，落地后按 `api://` 同路径接入（API 客户端与代理已就绪）。
+1. **书籍接入**：服务端书籍 / S3 接口在 DO-785，落地后按 `folio://api/` 同路径接入（API 客户端与代理已就绪）。
 2. **自动更新与签名**：生成 `mygo-update.key`、配置 `updates.github`、macOS 公证与 Windows 代码签名（§4、§5）。
 3. **旧 Electron 桌面端**：`desktop/` 与 `desktop.yml` 仍保留但已停用（本卡未触发其路径过滤）；mygo 方案验收后可整体移除，作为独立清理卡。
 4. **GUI 冒烟**：本机无 GTK 4 / WebKitGTK 6.0，桌面窗口的运行时验证依赖 CI 的 xvfb 冒烟步骤；本机只验证到「产物可安装 + 二进制可编译 + SPA 可构建」。
