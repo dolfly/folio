@@ -26,10 +26,12 @@
 server/
 ├── cmd/server/main.go          # 入口：读配置 → 开库 → 迁移 → 起服务
 ├── internal/
-│   ├── api/                    # gin 路由与 HTTP handler（register/login/me/settings）
+│   ├── api/                    # gin 路由与 HTTP handler（register/login/me/settings/books）
 │   ├── auth/                   # 密码哈希、JWT 签发/校验、鉴权中间件
+│   ├── bookkey/                # 书籍对象键派生（sha256(user:object)）与旧键识别
 │   ├── config/                 # 环境变量配置与默认值
-│   ├── database/               # SQLite 打开 + 内嵌迁移（embed migrations/*.sql）
+│   ├── database/               # SQLite 打开 + 内嵌迁移（schema + 数据迁移）
+│   ├── storage/                # ObjectStore 抽象 + rc CLI 实现（S3）
 │   └── store/                  # sqlc 生成代码（Queries/Querier/模型），勿手改
 ├── db 配置见 sqlc.yaml          # sqlc 生成配置
 ├── docs/design.md              # 本文档

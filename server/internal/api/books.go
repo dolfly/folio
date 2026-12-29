@@ -1,9 +1,7 @@
 package api
 
 import (
-	"crypto/rand"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -17,15 +15,13 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/dolfly/folio/server/internal/auth"
+	"github.com/dolfly/folio/server/internal/bookkey"
 	"github.com/dolfly/folio/server/internal/storage"
 	"github.com/dolfly/folio/server/internal/store"
 )
 
-// bookPrefix is the bucket-relative directory books live in: the object key is
-// `books/<user_id>/<random>`. The user id in the path keeps one user's files
-// from ever colliding with another's, and a random suffix makes the key
-// unguessable (defence in depth on top of the ownership check).
-const bookPrefix = "books"
+// Book object keys live under `books/<sha256(userID:objectID)>`; see the
+// bookkey package for the derivation and the legacy-key migration.
 
 // maxBookMetaLen caps title/author so a client cannot grow the metadata row
 // without bound.
@@ -80,7 +76,7 @@ func (s *Server) createBook(c *gin.Context) {
 	defer file.Close()
 
 	contentType := sniffContentType(file, fileHeader.Header.Get("Content-Type"))
-	key, err := newBookKey(userID)
+	key, err := bookkey.NewKey(userID)
 	if err != nil {
 		writeError(c, http.StatusInternalServerError, "internal", "failed to allocate storage key")
 		return
@@ -313,16 +309,6 @@ func (s *Server) ownedBook(c *gin.Context, userID int64) (store.Book, bool) {
 		return store.Book{}, false
 	}
 	return book, true
-}
-
-// newBookKey mints an unguessable, user-scoped object key:
-// `books/<user_id>/<32 hex chars>`.
-func newBookKey(userID int64) (string, error) {
-	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("%s/%d/%s", bookPrefix, userID, hex.EncodeToString(b[:])), nil
 }
 
 // metaField trims and bounds a title/author value.
