@@ -18,7 +18,7 @@
   │ ─────────────────────────────►                                 │
   │                              1. 鉴权（Bearer JWT → userID）     │
   │                              2. 打开 file，嗅探 Content-Type    │
-  │                              3. 生成对象键 books/<uid>/<rand>   │
+  │                              3. 生成对象键 books/<sha256(uid:objectID)>   │
   │                              4. ── rc pipe <alias>/<bucket>/<key> ──► 落桶
   │                              5. INSERT books 行（元数据）        │
   │ ◄──── 201 { book } ──────────                                  │
@@ -32,11 +32,19 @@
 
 ## 3. S3 键布局
 
-对象键（bucket 相对路径）：`books/<user_id>/<32 hex 随机>`，例如 `books/1/9f3a…`.
+对象键（bucket 相对路径）：`books/<64 hex sha256>`，即 `sha256("<user_id>:<object_id>")` 的十六进制，例如 `books/7f2a…`（64 字符）。`object_id` 是上传时生成的 32 hex 随机标识。
 
+- 键只含 `books/` + 一个 sha256 摘要，**不暴露顺序递增的书籍 id，也不暴露 user_id**（原先 `books/<uid>/<rand>` 会明文带出 user_id）。
+- `object_id` 随机、sha256 单向：即使知道某本书的 id，也无法枚举出对象键（在权限校验与 CDN 不缓存之外再加一层纵深防御）。
 - 凭据只走 `rc` alias（`fnnas`，endpoint `https://s3.cofire.cn`），服务端只持有 alias 名 + bucket 名，**密钥不落命令行、不落代码、不落日志**。
-- `user_id` 分段保证不同用户的对象绝不冲突；随机后缀让键不可猜测（在权限校验之上再加一层）。
 - 元数据（title/author/filename/mime/size）存 SQLite `books` 表，S3 只存原始文件字节；`s3_key` 是二者之间的外键。
+
+### 3.1 存量键迁移
+
+从旧版 `books/<uid>/<rand>` 升级时，服务启动会跑一次**幂等、尽力而为**的键迁移（`database.RekeyBooks`）：对每条仍为旧格式的 `s3_key`，把对象先复制到新键 `books/<sha256(uid:rand)>`，再改写 DB 行，最后删旧对象。
+
+- **不丢书**：复制成功并改写 DB 之前绝不删除旧对象；对象缺失或复制失败则保留原键原对象并记录日志，不中断启动。
+- **幂等**：已在新格式的键不会再被当作旧键处理，重复启动无副作用。
 
 ## 4. 鉴权与权限隔离
 
@@ -56,7 +64,7 @@ books (
   filename   TEXT NOT NULL DEFAULT '',   -- 原始文件名（下载 Content-Disposition）
   mime_type  TEXT NOT NULL DEFAULT '',
   size_bytes INTEGER NOT NULL DEFAULT 0,
-  s3_key     TEXT NOT NULL,              -- books/<uid>/<rand>
+  s3_key     TEXT NOT NULL,              -- books/<sha256(uid:object_id)>
   created_at / updated_at  -- RFC3339 UTC 文本
 );
 CREATE INDEX idx_books_user_id ON books(user_id);
@@ -104,6 +112,8 @@ CREATE INDEX idx_books_user_id ON books(user_id);
 ## 8. 测试策略
 
 - `internal/storage`：用假 `rc` 脚本（shell stub）验证 Put/Get/Delete 的参数拼接、stdin 转发、`Not found → ErrNotFound` 映射；`remote(key)` 键拼接。
+- `internal/bookkey`：键形状（前缀 + 64 hex）、随机唯一性、确定性、`LegacyObjectID` 对旧/新/畸形键的识别与幂等。
+- `internal/database`：`RekeyBooks` 用内存 SQLite + 内存 ObjectStore 验证迁移（旧键→新键、对象复制、旧对象删除）、幂等、缺对象跳过不丢书、已哈希键跳过、nil store 报错。
 - `internal/api`：内存 SQLite + 内存 fake ObjectStore 起真实 gin 路由，覆盖上传往返（上传→下载字节一致）、未鉴权、缺 file、列表按用户隔离、跨用户 404 权限隔离、PATCH 部分更新 + 换令牌读回、DELETE、空 PATCH 拒绝。
 - `internal/config`：默认值与覆盖（含三个 S3 变量）。
 

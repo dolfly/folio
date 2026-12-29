@@ -32,10 +32,18 @@ func main() {
 		log.Fatalf("migrate database: %v", err)
 	}
 
+	objects := storage.NewRC(cfg.RCBin, cfg.S3Alias, cfg.S3Bucket)
+	// Migrate any legacy book object keys (`books/<uid>/<rand>`) to the sha256
+	// scheme. Best-effort and idempotent: a failure is logged, never fatal, and
+	// a book is never deleted unless its object is safely copied first.
+	if err := database.RekeyBooks(db, objects); err != nil {
+		log.Printf("warning: book key migration: %v", err)
+	}
+
 	server := api.NewServer(
 		store.New(db),
 		auth.NewTokenManager(cfg.JWTSecret, cfg.TokenTTL),
-		storage.NewRC(cfg.RCBin, cfg.S3Alias, cfg.S3Bucket),
+		objects,
 	)
 	log.Printf("folio server listening on %s", cfg.Addr)
 	if err := server.Router().Run(cfg.Addr); err != nil {
