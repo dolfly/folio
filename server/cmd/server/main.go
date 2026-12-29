@@ -8,6 +8,7 @@ import (
 	"github.com/dolfly/folio/server/internal/auth"
 	"github.com/dolfly/folio/server/internal/config"
 	"github.com/dolfly/folio/server/internal/database"
+	"github.com/dolfly/folio/server/internal/storage"
 	"github.com/dolfly/folio/server/internal/store"
 )
 
@@ -31,7 +32,11 @@ func main() {
 		log.Fatalf("migrate database: %v", err)
 	}
 
-	server := api.NewServer(store.New(db), auth.NewTokenManager(cfg.JWTSecret, cfg.TokenTTL))
+	server := api.NewServer(
+		store.New(db),
+		auth.NewTokenManager(cfg.JWTSecret, cfg.TokenTTL),
+		storage.NewRC(cfg.RCBin, cfg.S3Alias, cfg.S3Bucket),
+	)
 	log.Printf("folio server listening on %s", cfg.Addr)
 	if err := server.Router().Run(cfg.Addr); err != nil {
 		log.Fatalf("serve: %v", err)

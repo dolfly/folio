@@ -33,7 +33,7 @@ func newTestServer(t *testing.T) *gin.Engine {
 		t.Fatalf("migrate: %v", err)
 	}
 
-	srv := NewServer(store.New(db), auth.NewTokenManager(testSecret, time.Hour))
+	srv := NewServer(store.New(db), auth.NewTokenManager(testSecret, time.Hour), newFakeObjectStore())
 	return srv.Router()
 }
 

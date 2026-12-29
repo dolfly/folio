@@ -98,3 +98,164 @@ func (q *Queries) UpsertUserSettings(ctx context.Context, arg UpsertUserSettings
 	err := row.Scan(&i.UserID, &i.Settings, &i.UpdatedAt)
 	return i, err
 }
+
+const createBook = `-- name: CreateBook :one
+INSERT INTO books (user_id, title, author, filename, mime_type, size_bytes, s3_key)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+RETURNING id, user_id, title, author, filename, mime_type, size_bytes, s3_key, created_at, updated_at
+`
+
+type CreateBookParams struct {
+	UserID    int64  `json:"user_id"`
+	Title     string `json:"title"`
+	Author    string `json:"author"`
+	Filename  string `json:"filename"`
+	MimeType  string `json:"mime_type"`
+	SizeBytes int64  `json:"size_bytes"`
+	S3Key     string `json:"s3_key"`
+}
+
+func (q *Queries) CreateBook(ctx context.Context, arg CreateBookParams) (Book, error) {
+	row := q.db.QueryRowContext(ctx, createBook, arg.UserID, arg.Title, arg.Author, arg.Filename, arg.MimeType, arg.SizeBytes, arg.S3Key)
+	var i Book
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Title,
+		&i.Author,
+		&i.Filename,
+		&i.MimeType,
+		&i.SizeBytes,
+		&i.S3Key,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getBookByIDForUser = `-- name: GetBookByIDForUser :one
+SELECT id, user_id, title, author, filename, mime_type, size_bytes, s3_key, created_at, updated_at FROM books WHERE id = ?1 AND user_id = ?2
+`
+
+type GetBookByIDForUserParams struct {
+	ID     int64 `json:"id"`
+	UserID int64 `json:"user_id"`
+}
+
+func (q *Queries) GetBookByIDForUser(ctx context.Context, arg GetBookByIDForUserParams) (Book, error) {
+	row := q.db.QueryRowContext(ctx, getBookByIDForUser, arg.ID, arg.UserID)
+	var i Book
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Title,
+		&i.Author,
+		&i.Filename,
+		&i.MimeType,
+		&i.SizeBytes,
+		&i.S3Key,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const listBooksByUser = `-- name: ListBooksByUser :many
+SELECT id, user_id, title, author, filename, mime_type, size_bytes, s3_key, created_at, updated_at FROM books WHERE user_id = ?1 ORDER BY id DESC
+`
+
+func (q *Queries) ListBooksByUser(ctx context.Context, userID int64) ([]Book, error) {
+	rows, err := q.db.QueryContext(ctx, listBooksByUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Book
+	for rows.Next() {
+		var i Book
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Title,
+			&i.Author,
+			&i.Filename,
+			&i.MimeType,
+			&i.SizeBytes,
+			&i.S3Key,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const updateBookMeta = `-- name: UpdateBookMeta :one
+UPDATE books
+SET title      = ?2,
+    author     = ?3,
+    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+WHERE id = ?1 AND user_id = ?4
+RETURNING id, user_id, title, author, filename, mime_type, size_bytes, s3_key, created_at, updated_at
+`
+
+type UpdateBookMetaParams struct {
+	ID     int64  `json:"id"`
+	Title  string `json:"title"`
+	Author string `json:"author"`
+	UserID int64  `json:"user_id"`
+}
+
+func (q *Queries) UpdateBookMeta(ctx context.Context, arg UpdateBookMetaParams) (Book, error) {
+	row := q.db.QueryRowContext(ctx, updateBookMeta, arg.ID, arg.Title, arg.Author, arg.UserID)
+	var i Book
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Title,
+		&i.Author,
+		&i.Filename,
+		&i.MimeType,
+		&i.SizeBytes,
+		&i.S3Key,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const deleteBook = `-- name: DeleteBook :one
+DELETE FROM books WHERE id = ?1 AND user_id = ?2
+RETURNING id, user_id, title, author, filename, mime_type, size_bytes, s3_key, created_at, updated_at
+`
+
+type DeleteBookParams struct {
+	ID     int64 `json:"id"`
+	UserID int64 `json:"user_id"`
+}
+
+func (q *Queries) DeleteBook(ctx context.Context, arg DeleteBookParams) (Book, error) {
+	row := q.db.QueryRowContext(ctx, deleteBook, arg.ID, arg.UserID)
+	var i Book
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Title,
+		&i.Author,
+		&i.Filename,
+		&i.MimeType,
+		&i.SizeBytes,
+		&i.S3Key,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
