@@ -1,0 +1,124 @@
+# Builds the MyGo desktop shell (root main.go + mygo.json, which embeds the SPA
+# built from this same tree), runs the Go and SPA self-test gates, and keeps the
+# Linux and Windows installers as artifacts — the desktop "compile output" for a
+# later release step. This supersedes the Electron pipeline in desktop.yml.
+name: Desktop (MyGo)
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'main.go'
+      - 'proxy.go'
+      - 'mygo.json'
+      - 'go.mod'
+      - 'go.sum'
+      - 'resources/**'
+      - 'src/**'
+      - 'public/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/desktop-mygo.yml'
+  pull_request:
+    paths:
+      - 'main.go'
+      - 'proxy.go'
+      - 'mygo.json'
+      - 'go.mod'
+      - 'go.sum'
+      - 'resources/**'
+      - 'src/**'
+      - 'public/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/desktop-mygo.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-mygo-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Vet (desktop shell)
+        run: go vet ./...
+      - name: Test (desktop shell)
+        run: go test ./...
+      - name: Lint (SPA)
+        run: npm run lint
+      - name: Test (SPA)
+        run: npm test
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install NSIS (for the Windows installer)
+        run: sudo apt-get update && sudo apt-get install -y nsis
+      - name: Build Linux and Windows
+        run: go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.18 build -platform "linux/amd64,windows/amd64"
+      - name: Smoke-test the Linux app
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgtk-4-1 libwebkitgtk-6.0-4
+          # WebKitGTK's DMABUF renderer has no GPU in CI; fall back to software.
+          export WEBKIT_DISABLE_DMABUF_RENDERER=1
+          xvfb-run -a -s '-screen 0 1400x1000x24' bash -c '
+            ./build/linux-amd64/folio > /tmp/folio-run.log 2>&1 &
+            APP=$!
+            sleep 8
+            if kill -0 "$APP" 2>/dev/null; then
+              echo "the app is still alive after 8s"
+              kill "$APP"
+              exit 0
+            else
+              echo "the app died at startup; log follows"
+              cat /tmp/folio-run.log
+              exit 1
+            fi
+          '
+      - uses: actions/upload-artifact@v7
+        with:
+          name: folio-desktop-linux-amd64
+          path: |
+            build/linux-amd64/*.deb
+            build/linux-amd64/*.rpm
+            build/linux-amd64/*.tar.gz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: folio-desktop-windows-amd64
+          path: |
+            build/windows-amd64/*.exe
+          if-no-files-found: error

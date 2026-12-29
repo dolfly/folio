@@ -14,6 +14,14 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
+  server: {
+    proxy: {
+      // In plain-browser development the SPA calls its own origin's /api; hand
+      // that to the local Folio server. Inside the MyGo shell the page uses the
+      // api:// scheme instead and never reaches this proxy.
+      '/api': 'http://127.0.0.1:8080',
+    },
+  },
   build: {
     outDir: 'dist',
     sourcemap: true,

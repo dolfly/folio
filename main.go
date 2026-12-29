@@ -1,0 +1,50 @@
+// Folio desktop: a MyGo shell that embeds the Vue 3 + Vite SPA built by
+// `npm run build` (see mygo.json) and proxies the SPA's `api://` requests to
+// the gin server (DO-784) at FOLIO_SERVER_URL.
+//
+// The SPA stays the single source of UI (no second, native UI), and it talks
+// to the server over HTTP exactly as the web build does; only the API base
+// URL differs (`api://localhost` here, `http://server/api` there). The proxy
+// keeps the server's `/api/*` routes reachable from the `mygo://localhost`
+// origin without CORS and without hard-coding a server address in the page.
+package main
+
+import (
+	"log"
+	"os"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/protocol"
+)
+
+func main() {
+	serverURL := os.Getenv("FOLIO_SERVER_URL")
+	if serverURL == "" {
+		serverURL = "http://127.0.0.1:8080"
+	}
+
+	proxy, err := newAPIProxy(serverURL)
+	if err != nil {
+		log.Fatalf("folio: invalid FOLIO_SERVER_URL %q: %v", serverURL, err)
+	}
+
+	// Register before the window so the page can fetch api:// as soon as it loads.
+	protocol.Handle("api", proxy)
+
+	mygo.App.WhenReady(func() {
+		mygo.NewWindow(mygo.WindowOptions{
+			Title:           "Folio",
+			Width:           1280,
+			Height:          800,
+			MinWidth:        640,
+			MinHeight:       480,
+			BackgroundColor: "light-dark(#f5f0e8, #1a1714)",
+			StateKey:        "main",
+			URL:             "/",
+		})
+	})
+
+	if err := mygo.App.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
