@@ -1,0 +1,5 @@
+# SQLite databases and their WAL/SHM sidecars stay local.
+/data/
+*.db
+*.db-wal
+*.db-shm
