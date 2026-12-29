@@ -158,11 +158,10 @@ export function createClient(base: string, fetchFn: typeof fetch = fetch): Clien
  * The base URL of the Folio server, chosen for where the SPA is running.
  *
  * Inside the MyGo shell the runtime is injected as `window.mygo`; the page is
- * then on a custom scheme (mygo://localhost on macOS/Linux) or on
- * http://mygo.localhost (Windows), and the server is reached through the
- * `folio` scheme's /api subtree that proxy.go registered: the API lives at
- * folio://localhost/api (or http://folio.localhost/api on Windows), keeping
- * the app's custom scheme `folio` rather than a generic `api`. Outside the
+ * then on the app's own scheme (folio://localhost on macOS/Linux) or on
+ * http://folio.localhost (Windows), and the server is reached through the
+ * same `folio` scheme's /api subtree: the API lives at folio://localhost/api
+ * (or http://folio.localhost/api on Windows). Outside the
  * shell the web build calls its own origin's `/api` (a reverse proxy or
  * Vite's dev proxy in front of the server), or whatever VITE_API_BASE_URL
  * pins it to.

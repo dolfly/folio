@@ -26,17 +26,17 @@ describe('apiBase', () => {
   });
 
   it('serves the API at folio://localhost/api on a custom-scheme shell', () => {
-    W.window = shellWindow('mygo:', 'localhost');
+    W.window = shellWindow('folio:', 'localhost');
     expect(apiBase()).toBe('folio://localhost/api');
   });
 
   it('serves the API at http://folio.localhost/api on the loopback-HTTP shell (Windows)', () => {
-    W.window = shellWindow('http:', 'mygo.localhost');
+    W.window = shellWindow('http:', 'folio.localhost');
     expect(apiBase()).toBe('http://folio.localhost/api');
   });
 
   it('detects the shell through the __mygo runtime name too', () => {
-    W.window = { __mygo: {}, location: { protocol: 'mygo:', host: 'localhost' } };
+    W.window = { __mygo: {}, location: { protocol: 'folio:', host: 'localhost' } };
     expect(apiBase()).toBe('folio://localhost/api');
   });
 });
