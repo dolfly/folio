@@ -10,7 +10,8 @@ import { buildVersion, injectVersion, VERSION_PLACEHOLDER } from '../scripts/sw-
  * change. The source carries a `__FOLIO_SW_VERSION__` placeholder that the
  * build rewrites with a per-build id (scripts/sw-version.mjs). These tests pin
  * (1) the build-time injection and (2) the worker's install/activate upgrade
- * behaviour so a stale cache cannot keep serving an old bundle.
+ * behaviour, including that install bypasses the browser HTTP cache so it
+ * never precaches a stale shell.
  */
 
 const SW_SRC = () =>
@@ -20,12 +21,23 @@ interface WaitUntilEvent {
   waitUntil: (p: Promise<unknown>) => void;
 }
 
+interface FetchCall {
+  url: string;
+  cache: string;
+}
+
+interface PutCall {
+  url: string;
+  body: string;
+}
+
 /** Load the real public/sw.js with a concrete version in a sandbox, exposing its listeners. */
 function loadSw(version: string, existingCaches: string[] = []) {
   const listeners: Record<string, Array<(e: WaitUntilEvent) => void>> = {};
   const opened: string[] = [];
   const deleted: string[] = [];
-  let precache: string[] | null = null;
+  const fetchCalls: FetchCall[] = [];
+  const putCalls: PutCall[] = [];
   let skipped = false;
   let claimed = false;
 
@@ -44,16 +56,22 @@ function loadSw(version: string, existingCaches: string[] = []) {
         },
       },
     },
+    // The shell URLs are relative; the SW resolves them against its own scope
+    // with `new Request(url, { cache: 'reload' })`. The mock keeps the URL and
+    // surfaces the requested cache mode so the test can assert the bypass.
+    // (A plain function so `new Request(...)` works inside the VM sandbox.)
+    Request: function (this: unknown, url: string, opts?: { cache?: string }) {
+      return { url, cache: opts?.cache ?? 'default' };
+    },
     caches: {
       match: () => Promise.resolve(undefined),
       open: (name: string) => {
         opened.push(name);
         return Promise.resolve({
-          addAll: (list: string[]) => {
-            precache = list;
+          put: (req: { url: string }, res: { body: string }) => {
+            putCalls.push({ url: req.url, body: res.body });
             return Promise.resolve();
           },
-          put: () => Promise.resolve(),
         });
       },
       keys: () => Promise.resolve(existingCaches.slice()),
@@ -62,7 +80,23 @@ function loadSw(version: string, existingCaches: string[] = []) {
         return Promise.resolve(true);
       },
     },
-    fetch: () => Promise.resolve({ ok: true, type: 'basic', clone: () => ({}) }),
+    // Model the production condition KO hit: a browser HTTP cache holds a STALE
+    // shell, while a `cache: 'reload'` fetch (which bypasses HTTP cache) returns
+    // the FRESH shell. install() must use 'reload' so the fresh body is cached.
+    fetch: (req: { url: string; cache: string }) => {
+      const cacheMode = typeof req === 'string' ? 'default' : (req.cache ?? 'default');
+      fetchCalls.push({ url: typeof req === 'string' ? req : req.url, cache: cacheMode });
+      const body = cacheMode === 'reload' ? `fresh:${typeof req === 'string' ? req : req.url}` : `stale:${typeof req === 'string' ? req : req.url}`;
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        type: 'basic',
+        body,
+        clone: function (this: unknown) {
+          return this;
+        },
+      });
+    },
     Response: { error: () => ({}) },
     URL,
   };
@@ -79,7 +113,8 @@ function loadSw(version: string, existingCaches: string[] = []) {
     fire,
     opened,
     deleted,
-    precache: () => precache,
+    fetchCalls: () => fetchCalls,
+    putCalls: () => putCalls,
     skipped: () => skipped,
     claimed: () => claimed,
   };
@@ -107,18 +142,33 @@ describe('service worker build version', () => {
 });
 
 describe('service worker upgrade path', () => {
-  it('install precaches the shell and skipWaiting', async () => {
+  it('install precaches the shell with a network (reload) fetch and skipWaiting', async () => {
     const sw = loadSw('folio-spa-3');
     await sw.fire('install');
+
     expect(sw.opened).toEqual(['folio-folio-spa-3']);
-    expect(sw.precache()).toEqual([
-      './',
-      'index.html',
-      'manifest.webmanifest',
-      'icons/icon-192.png',
-      'icons/icon-512.png',
-    ]);
     expect(sw.skipped()).toBe(true);
+
+    const core = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+    // Every shell URL must be fetched with `cache: 'reload'` — bypassing the
+    // browser HTTP cache — so a stale index.html is never precached.
+    expect(sw.fetchCalls().map((f) => f.url)).toEqual(core);
+    expect(sw.fetchCalls().map((f) => f.cache)).toEqual(core.map(() => 'reload'));
+    // And the FRESH body (not the HTTP-cache STALE one) is what gets cached.
+    expect(sw.putCalls().map((p) => p.url)).toEqual(core);
+    for (const p of sw.putCalls()) {
+      expect(p.body).toMatch(/^fresh:/);
+    }
+  });
+
+  it('does not precache a shell fetched from the HTTP cache (stale)', async () => {
+    const sw = loadSw('folio-spa-3');
+    await sw.fire('install');
+    // The fetch mock returns `stale:` only when cache mode is NOT 'reload'; since
+    // install always requests 'reload', no stale body may ever be written.
+    for (const p of sw.putCalls()) {
+      expect(p.body).not.toMatch(/^stale:/);
+    }
   });
 
   it('activate purges old folio-* caches and claims clients', async () => {
