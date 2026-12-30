@@ -1,7 +1,10 @@
-// Command server runs the folio backend: a gin HTTP API over SQLite.
+// Command server runs the folio backend: a gin HTTP API over SQLite, plus
+// (optionally) the built SPA's static files for the single-container deploy.
 package main
 
 import (
+	"flag"
+	"fmt"
 	"log"
 
 	"github.com/dolfly/folio/server/internal/api"
@@ -12,7 +15,21 @@ import (
 	"github.com/dolfly/folio/server/internal/store"
 )
 
+// version is stamped at build time with
+//
+//	go build -ldflags "-X main.version=0.1.0"
+//
+// The default "dev" marks a local, unstamped build (DO-798).
+var version = "dev"
+
 func main() {
+	showVersion := flag.Bool("version", false, "print the version and exit")
+	flag.Parse()
+	if *showVersion {
+		fmt.Println(version)
+		return
+	}
+
 	cfg := config.Load()
 
 	if cfg.JWTSecret == "" {
@@ -44,8 +61,8 @@ func main() {
 		store.New(db),
 		auth.NewTokenManager(cfg.JWTSecret, cfg.TokenTTL),
 		objects,
-	)
-	log.Printf("folio server listening on %s", cfg.Addr)
+	).WithStaticDir(cfg.StaticDir)
+	log.Printf("folio server %s listening on %s", version, cfg.Addr)
 	if err := server.Router().Run(cfg.Addr); err != nil {
 		log.Fatalf("serve: %v", err)
 	}

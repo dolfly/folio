@@ -1,0 +1,198 @@
+# Folio release pipeline (DO-798).
+#
+# Triggered by pushing a v* tag (the usual path: `git tag v0.1.0 && git push
+# origin v0.1.0`) or by hand via workflow_dispatch with a version. It builds
+# the server binary (version injected via -ldflags), the MyGo desktop
+# installers, and the server image (gin + SPA, pushed to GHCR), then creates
+# the GitHub Release with the binary artifacts and a SHA256SUMS file.
+#
+# Version discipline: the tag/input version must match package.json (SPA) and
+# mygo.json (desktop); scripts/release-version.mjs enforces it in the `version`
+# job so the tag, the bundle and the installers never drift.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, e.g. 0.1.0 (tag pushes ignore this)'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Resolve and validate the version
+        id: resolve
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = 'push' ]; then
+            raw="${GITHUB_REF_NAME#v}"
+          else
+            raw="${{ inputs.version }}"
+          fi
+          pkg="$(node -p 'require("./package.json").version')"
+          mygo="$(node -p 'require("./mygo.json").version')"
+          version="$(node scripts/release-version.mjs check "$raw" "$pkg" "$mygo")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Resolved release version: $version"
+
+  server:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -race -count=1 ./...
+      - name: Build
+        run: |
+          go build -trimpath \
+            -ldflags "-s -w -X main.version=${{ needs.version.outputs.version }}" \
+            -o folio-server ./cmd/server
+      - name: Verify the injected version
+        run: |
+          got="$(./folio-server --version)"
+          want="${{ needs.version.outputs.version }}"
+          if [ "$got" != "$want" ]; then
+            echo "::error::server --version = '$got', want '$want'"
+            exit 1
+          fi
+          echo "server --version -> $got"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: folio-server-linux-amd64
+          path: server/folio-server
+          if-no-files-found: error
+
+  desktop:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install NSIS (Windows installer)
+        run: sudo apt-get update && sudo apt-get install -y nsis
+      - name: Build Linux and Windows installers
+        # mygo reads the version from mygo.json, so the artifacts are named
+        # with the release version and align with the tag.
+        run: go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.18 build -platform "linux/amd64,windows/amd64"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: folio-desktop-linux-amd64
+          path: |
+            build/linux-amd64/*.deb
+            build/linux-amd64/*.rpm
+            build/linux-amd64/*.tar.gz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: folio-desktop-windows-amd64
+          path: build/windows-amd64/*.exe
+          if-no-files-found: error
+
+  image:
+    needs: version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ needs.version.outputs.version }}
+            ghcr.io/${{ github.repository }}:v${{ needs.version.outputs.version }}
+            ghcr.io/${{ github.repository }}:latest
+          build-args: |
+            VERSION=${{ needs.version.outputs.version }}
+
+  release:
+    needs: [version, server, desktop, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: folio-*
+          path: artifacts
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cd artifacts
+          sha256sum -- * > SHA256SUMS.txt
+          echo "release assets:"
+          ls -1
+      - name: Create the GitHub Release
+        run: |
+          set -euo pipefail
+          version="${{ needs.version.outputs.version }}"
+          tag="v${version}"
+          {
+            printf 'Folio %s — the first release.\n\n' "$version"
+            printf 'A 3D bookshelf and reader for PDF, EPUB and TXT/Markdown, rebuilt as a Vue 3 + Vite SPA with a gin server and a MyGo desktop shell (one shared UI).\n\n'
+            printf '**Included**\n\n'
+            printf -- '- `folio-server-linux-amd64` — the server binary (login, settings sync, books API)\n'
+            printf -- '- `folio-desktop-linux-amd64` — Linux installers (deb / rpm / tar.gz)\n'
+            printf -- '- `folio-desktop-windows-amd64` — Windows installer\n'
+            printf -- '- `SHA256SUMS.txt` — checksums for all the files above\n'
+            printf '\n**Container image**\n\n'
+            printf '`ghcr.io/dolfly/folio:%s` (also `:v%s` and `:latest`) — the server serving the SPA; set `FOLIO_JWT_SECRET` to start it.\n' "$version" "$version"
+          } > notes.md
+          gh release create "$tag" \
+            --target "$GITHUB_SHA" \
+            --title "Folio $version" \
+            --notes-file notes.md \
+            artifacts/*
+        env:
+          GH_TOKEN: ${{ github.token }}
