@@ -25,6 +25,11 @@ type Config struct {
 	S3Alias string
 	// S3Bucket is the bucket books are stored in, e.g. "folio".
 	S3Bucket string
+	// StaticDir, when non-empty, points at the built SPA's dist/ directory
+	// that the server serves at "/" with an SPA fallback (history-mode deep
+	// links). Empty (the default) keeps the API-only behaviour used by the
+	// desktop shell, which embeds the SPA itself.
+	StaticDir string
 }
 
 // Load reads configuration from the environment, falling back to defaults.
@@ -37,6 +42,7 @@ func Load() Config {
 		RCBin:     getenv("FOLIO_RC_BIN", "rc"),
 		S3Alias:   getenv("FOLIO_S3_ALIAS", "fnnas"),
 		S3Bucket:  getenv("FOLIO_S3_BUCKET", "folio"),
+		StaticDir: os.Getenv("FOLIO_STATIC_DIR"),
 	}
 }
 

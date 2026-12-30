@@ -1,6 +1,6 @@
 {
   "name": "folio-spa",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "license": "GPL-3.0-only",
   "description": "Folio — a 3D bookshelf and reader for your own books, rebuilt as a Vue 3 + Vite single-page application.",

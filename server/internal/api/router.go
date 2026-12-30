@@ -2,6 +2,12 @@
 package api
 
 import (
+	"net/http"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+
 	"github.com/gin-gonic/gin"
 
 	"github.com/dolfly/folio/server/internal/auth"
@@ -11,15 +17,25 @@ import (
 
 // Server carries the dependencies the HTTP handlers need.
 type Server struct {
-	store   store.Querier
-	tokens  *auth.TokenManager
-	objects storage.ObjectStore
+	store     store.Querier
+	tokens    *auth.TokenManager
+	objects   storage.ObjectStore
+	staticDir string
 }
 
 // NewServer builds a Server from the data layer, token manager, and object
 // store. objects must not be nil: book upload/download depend on it.
 func NewServer(q store.Querier, tm *auth.TokenManager, objects storage.ObjectStore) *Server {
 	return &Server{store: q, tokens: tm, objects: objects}
+}
+
+// WithStaticDir enables serving dir (the built SPA's dist/) at "/" with an SPA
+// fallback to index.html, so the single-container deploy can host the page and
+// the API from one process. Empty (the default) keeps the API-only behaviour
+// the desktop shell relies on, where the SPA is embedded in the shell.
+func (s *Server) WithStaticDir(dir string) *Server {
+	s.staticDir = dir
+	return s
 }
 
 // Router assembles the gin engine with all routes and middleware.
@@ -55,5 +71,36 @@ func (s *Server) Router() *gin.Engine {
 			}
 		}
 	}
+
+	if s.staticDir != "" {
+		s.mountStatic(r)
+	}
 	return r
+}
+
+// mountStatic serves the SPA from s.staticDir at "/", falling back to
+// index.html for any non-file path so the client-side router (history mode)
+// handles deep links. The /api subtree is never served from disk: unmatched
+// /api/* paths keep the server's JSON 404, so a misrouted API call fails
+// loudly instead of returning an HTML page.
+func (s *Server) mountStatic(r *gin.Engine) {
+	dir := s.staticDir
+	fileServer := http.FileServer(http.Dir(dir))
+	r.NoRoute(func(c *gin.Context) {
+		p := c.Request.URL.Path
+		if p == "/api" || strings.HasPrefix(p, "/api/") {
+			writeError(c, http.StatusNotFound, "not_found", "not found")
+			return
+		}
+
+		// Serve a real file (asset, icon, font, …) when it exists; otherwise
+		// hand back index.html so the SPA router can resolve the route.
+		rel := strings.TrimPrefix(path.Clean(p), "/")
+		full := filepath.Join(dir, filepath.FromSlash(rel))
+		if info, err := os.Stat(full); err == nil && !info.IsDir() {
+			fileServer.ServeHTTP(c.Writer, c.Request)
+			return
+		}
+		http.ServeFile(c.Writer, c.Request, filepath.Join(dir, "index.html"))
+	})
 }
