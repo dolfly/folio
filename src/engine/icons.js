@@ -66,6 +66,7 @@ export const ICON = {
   lively: svg('<path d="M3.4 12c1.4-6.4 2.9-6.4 4.3 0s2.9 6.4 4.3 0 2.9-6.4 4.3 0 2.9 6.4 4.3 0"/>'),
   press: svg('<path d="M2.8 13.4c4.6-5.2 8.4-7.6 18.4-4.6-6.4.6-10.6 7.4-18.4 4.6z" fill="currentColor"/>'),
   steady: svg('<path d="M3 12c.9-4.4 1.9-4.4 2.8 0s1.9 4.2 2.8 0 1.6-2.6 2.5-1.2c.7 1.1 1.4 1.2 2.5 1.2H21"/>'),
+  read: svg('<path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12"/>'),
   lampLeft: svg(`<path d="${BOOK}"/>${dot(5.6, 4.9, 2.1)}`),
   lampRight: svg(`<path d="${BOOK}"/>${dot(18.4, 4.9, 2.1)}`),
   chisel: svg('<path d="M6.2 17.5 13.6 6.5h4.2L10.4 17.5z" fill="currentColor"/>'),

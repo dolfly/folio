@@ -143,7 +143,11 @@ export const enUS = {
   readAloud: {
     readAloud: 'Read aloud',
     readThisBookAloud: 'Read this book aloud',
+    startReading: 'Start reading',
+    stopReading: 'Stop reading',
     stop: 'Stop',
+    pause: 'Pause',
+    resume: 'Resume',
     openABookFirst: 'Open a book first.',
     stillLoadingText: 'The text is still loading — try again in a moment.',
     nothingToRead: 'This book has no text to read aloud.',

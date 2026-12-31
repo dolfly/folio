@@ -137,7 +137,11 @@ export const zhCN: Messages = {
   readAloud: {
     readAloud: '朗读',
     readThisBookAloud: '朗读这本书',
+    startReading: '开启朗读',
+    stopReading: '关闭朗读',
     stop: '停止',
+    pause: '暂停',
+    resume: '继续',
     openABookFirst: '先打开一本书。',
     stillLoadingText: '文字还在读取中，请稍后再试。',
     nothingToRead: '这本书里没有可以朗读的文字。',
