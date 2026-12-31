@@ -43,7 +43,6 @@ let pi = 0; // index into `pages` for the next page to read
 let currentPage: number | null = null;
 let currentSentence = 0;
 let turningFrom: string | null = null; // spread key before an auto-turn
-let turningAt = 0;
 let lastPages = ''; // last seen spread key, to detect manual turns
 
 function reader() {
@@ -112,17 +111,49 @@ function cloudAdapter(): CloudAdapter {
   };
 }
 
-/** Poll until the page's words (with their places) are at hand. */
-async function waitForWords(page: number): Promise<PageWords | null> {
-  const started = performance.now();
-  for (;;) {
-    const r = reader();
-    if (!active.value || !r?.text) return null;
-    const t = r.text.words(page);
-    if (t) return t;
-    if (performance.now() - started > 15000) return null;
-    await new Promise((res) => setTimeout(res, 120));
-  }
+/** Wait until the page's words (with their places) are at hand, or the session ends. */
+function waitForWords(page: number): Promise<PageWords | null> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const settle = (v: PageWords | null) => {
+      if (!settled) {
+        settled = true;
+        resolve(v);
+      }
+    };
+    const check = (): PageWords | null | 'pending' => {
+      const r = reader();
+      if (!active.value || !r?.text) {
+        settle(null);
+        return null;
+      }
+      const t = r.text.words(page);
+      if (t) {
+        settle(t);
+        return t;
+      }
+      return 'pending';
+    };
+    if (check() !== 'pending') return;
+    // Extraction is in flight. Resolve as soon as it lands (the `then` callback
+    // fires on success) instead of guessing a wall-clock deadline that slow
+    // devices — mili synthesis runs on the main thread — routinely blow past.
+    const r = reader()!;
+    const t = r.text!.words(page, (p) => settle(p));
+    if (t) return settle(t);
+    // Safety net: poll in case the callback path is skipped, and give up only
+    // when the session ends or a broken page never yields words (generous grace,
+    // not a per-page deadline: working pages resolve via the callback above).
+    const started = performance.now();
+    const poll = () => {
+      if (settled) return;
+      if (check() === 'pending') {
+        if (performance.now() - started > 120000) settle(null);
+        else setTimeout(poll, 250);
+      }
+    };
+    setTimeout(poll, 250);
+  });
 }
 
 function renderHighlight(page: number, from: number, to: number) {
@@ -199,8 +230,7 @@ function autoTurn() {
     return;
   }
   turningFrom = before;
-  turningAt = performance.now();
-  // loop() sees the spread change and calls beginSpread().
+  // loop() sees the spread change (or the turn settle back) and calls beginSpread().
 }
 
 /** A page finished mid-turn; stop producing that page without tearing down. */
@@ -318,11 +348,15 @@ function loop() {
         const now = currentPages().join(',');
         if (turningFrom !== null) {
           if (now !== turningFrom) {
+            // The auto-turn landed on a new spread: read it.
             turningFrom = null;
             void beginSpread();
-          } else if (performance.now() - turningAt > 6000) {
+          } else if (!r.flights.length && !r.fan) {
+            // The turn settled back on the same spread (reversed or aborted):
+            // recover by re-reading the current spread instead of killing the
+            // session on a fixed timeout (slow devices take tens of seconds).
             turningFrom = null;
-            stop();
+            void beginSpread();
           }
         } else if (lastPages !== '' && now !== '' && now !== lastPages) {
           // The user turned the page by hand: read the new spread instead.
@@ -383,7 +417,7 @@ defineExpose({ toggle });
 .tts-chip {
   position: fixed;
   left: 50%;
-  bottom: 18px;
+  bottom: calc(var(--b) + 80px);
   transform: translateX(-50%);
   display: flex;
   align-items: center;

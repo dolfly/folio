@@ -27,8 +27,9 @@ export interface WashBox {
 }
 
 export interface ReaderText {
-  /** A page's words with their places, or null until they have been fetched. */
-  words(page: number): PageWords | null;
+  /** A page's words with their places, or null until they have been fetched.
+   * With `then`, it is invoked with the page once the async fetch lands. */
+  words(page: number, then?: (page: PageWords) => void): PageWords | null;
 }
 
 export interface ReaderInk {
@@ -54,6 +55,10 @@ export interface FolioReader {
   next(): boolean;
   /** Turn to the previous spread; false when there is none. */
   prev(): boolean;
+  /** Leaves currently in flight (a page turn in progress); empty when settled. */
+  flights: unknown[];
+  /** A multi-leaf block jump in progress, if any. */
+  fan: unknown | null;
   /** Close the open book and return to the shelf (no-op if none is open). */
   close(): void;
 }
