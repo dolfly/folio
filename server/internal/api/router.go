@@ -76,10 +76,18 @@ func (s *Server) Router() *gin.Engine {
 			{
 				books.POST("", s.createBook)
 				books.GET("", s.listBooks)
+				books.GET("/sync/manifest", s.listBookManifest)
+				books.PUT("/sync/manifest", s.putBookManifest)
 				books.GET("/:id", s.getBook)
 				books.PATCH("/:id", s.updateBook)
 				books.DELETE("/:id", s.deleteBook)
 				books.GET("/:id/content", s.downloadBook)
+				books.GET("/:id/state", s.getBookState)
+				books.PUT("/:id/state", s.putBookState)
+				books.PATCH("/:id/state", s.patchBookState)
+				books.GET("/:id/assets", s.listBookAssets)
+				books.PUT("/:id/assets/:kind", s.uploadBookAsset)
+				books.GET("/:id/assets/:kind", s.downloadBookAsset)
 			}
 
 			ttsGroup := authed.Group("/tts")

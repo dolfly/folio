@@ -4,6 +4,10 @@
 
 package store
 
+import (
+	"database/sql"
+)
+
 type User struct {
 	ID           int64  `json:"id"`
 	Username     string `json:"username"`
@@ -19,14 +23,40 @@ type UserSetting struct {
 }
 
 type Book struct {
+	ID           int64          `json:"id"`
+	UserID       int64          `json:"user_id"`
+	Title        string         `json:"title"`
+	Author       string         `json:"author"`
+	Filename     string         `json:"filename"`
+	MimeType     string         `json:"mime_type"`
+	SizeBytes    int64          `json:"size_bytes"`
+	S3Key        string         `json:"s3_key"`
+	CreatedAt    string         `json:"created_at"`
+	UpdatedAt    string         `json:"updated_at"`
+	ClientBookID string         `json:"client_book_id"`
+	Fingerprint  string         `json:"fingerprint"`
+	Source       string         `json:"source"`
+	SyncState    string         `json:"sync_state"`
+	DeletedAt    sql.NullString `json:"deleted_at"`
+}
+
+type BookAsset struct {
 	ID        int64  `json:"id"`
-	UserID    int64  `json:"user_id"`
-	Title     string `json:"title"`
-	Author    string `json:"author"`
-	Filename  string `json:"filename"`
+	BookID    int64  `json:"book_id"`
+	Kind      string `json:"kind"`
+	Revision  int64  `json:"revision"`
 	MimeType  string `json:"mime_type"`
 	SizeBytes int64  `json:"size_bytes"`
+	Sha256    string `json:"sha256"`
 	S3Key     string `json:"s3_key"`
 	CreatedAt string `json:"created_at"`
 	UpdatedAt string `json:"updated_at"`
+}
+
+type BookState struct {
+	BookID       int64  `json:"book_id"`
+	Settings     string `json:"settings"`
+	ReadingState string `json:"reading_state"`
+	Annotations  string `json:"annotations"`
+	UpdatedAt    string `json:"updated_at"`
 }

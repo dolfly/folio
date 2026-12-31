@@ -259,3 +259,310 @@ func (q *Queries) DeleteBook(ctx context.Context, arg DeleteBookParams) (Book, e
 	)
 	return i, err
 }
+
+const upsertBookManifest = `-- name: UpsertBookManifest :one
+INSERT INTO books (user_id, client_book_id, fingerprint, title, author, filename, mime_type, size_bytes, s3_key, source)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+ON CONFLICT (user_id, client_book_id) WHERE client_book_id != '' DO UPDATE SET
+    fingerprint = excluded.fingerprint,
+    title       = excluded.title,
+    author      = excluded.author,
+    filename    = excluded.filename,
+    mime_type   = excluded.mime_type,
+    size_bytes  = excluded.size_bytes,
+    source      = excluded.source,
+    sync_state  = 'synced',
+    updated_at  = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+RETURNING id, user_id, title, author, filename, mime_type, size_bytes, s3_key, created_at, updated_at, client_book_id, fingerprint, source, sync_state, deleted_at
+`
+
+type UpsertBookManifestParams struct {
+	UserID       int64  `json:"user_id"`
+	ClientBookID string `json:"client_book_id"`
+	Fingerprint  string `json:"fingerprint"`
+	Title        string `json:"title"`
+	Author       string `json:"author"`
+	Filename     string `json:"filename"`
+	MimeType     string `json:"mime_type"`
+	SizeBytes    int64  `json:"size_bytes"`
+	S3Key        string `json:"s3_key"`
+	Source       string `json:"source"`
+}
+
+func (q *Queries) UpsertBookManifest(ctx context.Context, arg UpsertBookManifestParams) (Book, error) {
+	row := q.db.QueryRowContext(ctx, upsertBookManifest, arg.UserID, arg.ClientBookID, arg.Fingerprint, arg.Title, arg.Author, arg.Filename, arg.MimeType, arg.SizeBytes, arg.S3Key, arg.Source)
+	var i Book
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Title,
+		&i.Author,
+		&i.Filename,
+		&i.MimeType,
+		&i.SizeBytes,
+		&i.S3Key,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ClientBookID,
+		&i.Fingerprint,
+		&i.Source,
+		&i.SyncState,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
+const softDeleteBookByClientID = `-- name: SoftDeleteBookByClientID :one
+UPDATE books
+SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+    sync_state = 'deleted',
+    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+WHERE user_id = ?1 AND client_book_id = ?2 AND deleted_at IS NULL
+RETURNING id, user_id, title, author, filename, mime_type, size_bytes, s3_key, created_at, updated_at, client_book_id, fingerprint, source, sync_state, deleted_at
+`
+
+type SoftDeleteBookByClientIDParams struct {
+	UserID       int64  `json:"user_id"`
+	ClientBookID string `json:"client_book_id"`
+}
+
+func (q *Queries) SoftDeleteBookByClientID(ctx context.Context, arg SoftDeleteBookByClientIDParams) (Book, error) {
+	row := q.db.QueryRowContext(ctx, softDeleteBookByClientID, arg.UserID, arg.ClientBookID)
+	var i Book
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Title,
+		&i.Author,
+		&i.Filename,
+		&i.MimeType,
+		&i.SizeBytes,
+		&i.S3Key,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ClientBookID,
+		&i.Fingerprint,
+		&i.Source,
+		&i.SyncState,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
+const listBookManifestsByUser = `-- name: ListBookManifestsByUser :many
+SELECT id, user_id, title, author, filename, mime_type, size_bytes, s3_key, created_at, updated_at, client_book_id, fingerprint, source, sync_state, deleted_at FROM books WHERE user_id = ?1 ORDER BY updated_at DESC
+`
+
+func (q *Queries) ListBookManifestsByUser(ctx context.Context, userID int64) ([]Book, error) {
+	rows, err := q.db.QueryContext(ctx, listBookManifestsByUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Book
+	for rows.Next() {
+		var i Book
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Title,
+			&i.Author,
+			&i.Filename,
+			&i.MimeType,
+			&i.SizeBytes,
+			&i.S3Key,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ClientBookID,
+			&i.Fingerprint,
+			&i.Source,
+			&i.SyncState,
+			&i.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getBookState = `-- name: GetBookState :one
+SELECT book_id, settings, reading_state, annotations, updated_at FROM book_state WHERE book_id = ?1
+`
+
+func (q *Queries) GetBookState(ctx context.Context, bookID int64) (BookState, error) {
+	row := q.db.QueryRowContext(ctx, getBookState, bookID)
+	var i BookState
+	err := row.Scan(
+		&i.BookID,
+		&i.Settings,
+		&i.ReadingState,
+		&i.Annotations,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const upsertBookState = `-- name: UpsertBookState :one
+INSERT INTO book_state (book_id, settings, reading_state, annotations)
+VALUES (?1, ?2, ?3, ?4)
+ON CONFLICT (book_id) DO UPDATE SET
+    settings      = excluded.settings,
+    reading_state = excluded.reading_state,
+    annotations   = excluded.annotations,
+    updated_at    = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+RETURNING book_id, settings, reading_state, annotations, updated_at
+`
+
+type UpsertBookStateParams struct {
+	BookID       int64  `json:"book_id"`
+	Settings     string `json:"settings"`
+	ReadingState string `json:"reading_state"`
+	Annotations  string `json:"annotations"`
+}
+
+func (q *Queries) UpsertBookState(ctx context.Context, arg UpsertBookStateParams) (BookState, error) {
+	row := q.db.QueryRowContext(ctx, upsertBookState, arg.BookID, arg.Settings, arg.ReadingState, arg.Annotations)
+	var i BookState
+	err := row.Scan(
+		&i.BookID,
+		&i.Settings,
+		&i.ReadingState,
+		&i.Annotations,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const listBookAssets = `-- name: ListBookAssets :many
+SELECT id, book_id, kind, revision, mime_type, size_bytes, sha256, s3_key, created_at, updated_at FROM book_assets WHERE book_id = ?1 ORDER BY revision DESC
+`
+
+func (q *Queries) ListBookAssets(ctx context.Context, bookID int64) ([]BookAsset, error) {
+	rows, err := q.db.QueryContext(ctx, listBookAssets, bookID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BookAsset
+	for rows.Next() {
+		var i BookAsset
+		if err := rows.Scan(
+			&i.ID,
+			&i.BookID,
+			&i.Kind,
+			&i.Revision,
+			&i.MimeType,
+			&i.SizeBytes,
+			&i.Sha256,
+			&i.S3Key,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getBookAssetLatest = `-- name: GetBookAssetLatest :one
+SELECT id, book_id, kind, revision, mime_type, size_bytes, sha256, s3_key, created_at, updated_at FROM book_assets WHERE book_id = ?1 AND kind = ?2 ORDER BY revision DESC LIMIT 1
+`
+
+type GetBookAssetLatestParams struct {
+	BookID int64  `json:"book_id"`
+	Kind   string `json:"kind"`
+}
+
+func (q *Queries) GetBookAssetLatest(ctx context.Context, arg GetBookAssetLatestParams) (BookAsset, error) {
+	row := q.db.QueryRowContext(ctx, getBookAssetLatest, arg.BookID, arg.Kind)
+	var i BookAsset
+	err := row.Scan(
+		&i.ID,
+		&i.BookID,
+		&i.Kind,
+		&i.Revision,
+		&i.MimeType,
+		&i.SizeBytes,
+		&i.Sha256,
+		&i.S3Key,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getBookAsset = `-- name: GetBookAsset :one
+SELECT id, book_id, kind, revision, mime_type, size_bytes, sha256, s3_key, created_at, updated_at FROM book_assets WHERE book_id = ?1 AND kind = ?2 AND revision = ?3
+`
+
+type GetBookAssetParams struct {
+	BookID   int64  `json:"book_id"`
+	Kind     string `json:"kind"`
+	Revision int64  `json:"revision"`
+}
+
+func (q *Queries) GetBookAsset(ctx context.Context, arg GetBookAssetParams) (BookAsset, error) {
+	row := q.db.QueryRowContext(ctx, getBookAsset, arg.BookID, arg.Kind, arg.Revision)
+	var i BookAsset
+	err := row.Scan(
+		&i.ID,
+		&i.BookID,
+		&i.Kind,
+		&i.Revision,
+		&i.MimeType,
+		&i.SizeBytes,
+		&i.Sha256,
+		&i.S3Key,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const createBookAsset = `-- name: CreateBookAsset :one
+INSERT INTO book_assets (book_id, kind, revision, mime_type, size_bytes, sha256, s3_key)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+RETURNING id, book_id, kind, revision, mime_type, size_bytes, sha256, s3_key, created_at, updated_at
+`
+
+type CreateBookAssetParams struct {
+	BookID    int64  `json:"book_id"`
+	Kind      string `json:"kind"`
+	Revision  int64  `json:"revision"`
+	MimeType  string `json:"mime_type"`
+	SizeBytes int64  `json:"size_bytes"`
+	Sha256    string `json:"sha256"`
+	S3Key     string `json:"s3_key"`
+}
+
+func (q *Queries) CreateBookAsset(ctx context.Context, arg CreateBookAssetParams) (BookAsset, error) {
+	row := q.db.QueryRowContext(ctx, createBookAsset, arg.BookID, arg.Kind, arg.Revision, arg.MimeType, arg.SizeBytes, arg.Sha256, arg.S3Key)
+	var i BookAsset
+	err := row.Scan(
+		&i.ID,
+		&i.BookID,
+		&i.Kind,
+		&i.Revision,
+		&i.MimeType,
+		&i.SizeBytes,
+		&i.Sha256,
+		&i.S3Key,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
