@@ -4,6 +4,7 @@ import type { Client } from '@/api/client';
 import { collectSettings, type StorageLike } from '@/api/settings';
 import { canSync, __setCloudSyncDepsForTesting, useCloudSyncStore } from '@/stores/cloudSync';
 import { __setAuthDepsForTesting, useAuthStore } from '@/stores/auth';
+import { useAppStore } from '@/stores/app';
 
 /** A minimal in-memory storage with the same shape as localStorage. */
 class MemoryStorage implements StorageLike {
@@ -152,5 +153,33 @@ describe('auth store and cloud sync', () => {
     expect(auth.user).toBeNull();
     expect(auth.lastSyncedAt).toBeNull();
     expect(storage.getItem('auth.session')).toBeNull();
+  });
+});
+
+describe('settings mount bridge', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+  });
+
+  it('bumps the mount key on every settings-open event so the Teleport re-resolves', () => {
+    const app = useAppStore();
+    expect(app.settingsOpen).toBe(false);
+    expect(app.settingsMount).toBe(0);
+
+    // Opening Settings for the first time.
+    app.setSettingsOpen(true);
+    expect(app.settingsOpen).toBe(true);
+    expect(app.settingsMount).toBe(1);
+
+    // A repeated 'settings' event (the engine rebuilds the panel body on a
+    // language switch) must still bump the key, so the Teleport re-mounts into
+    // the fresh #cloud-sync-mount node instead of the detached old one.
+    app.setSettingsOpen(true);
+    expect(app.settingsMount).toBe(2);
+
+    // Closing the panel clears the flag but does not bump.
+    app.setSettingsOpen(false);
+    expect(app.settingsOpen).toBe(false);
+    expect(app.settingsMount).toBe(2);
   });
 });

@@ -229,7 +229,7 @@ onBeforeUnmount(() => {
   <input type="file" id="cover-input" accept="image/*" hidden>
   <input type="file" id="backup-input" accept=".zip,application/zip" hidden>
 
-  <Teleport v-if="store.settingsOpen" to="#cloud-sync-mount">
+  <Teleport v-if="store.settingsOpen" :key="store.settingsMount" to="#cloud-sync-mount">
     <CloudSyncPanel />
   </Teleport>
 </template>

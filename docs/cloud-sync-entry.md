@@ -54,11 +54,12 @@ watchSettings(localStorage, () => { if (canSync(...)) auth.pushSettings() })
 <section><h3>${t('cloudSync.title')}</h3><div id="cloud-sync-mount"></div></section>
 ```
 
-引擎在 `openPanel(mode)` / `closePanel()` 末尾回调 `this.app.onPanelModeChange(mode | null)`；`LibraryView` 挂上钩子，把 `store.settingsOpen = mode === 'settings'` 写入 app store，再用 Vue `<Teleport v-if="store.settingsOpen" to="#cloud-sync-mount">` 把 `CloudSyncPanel` 装入占位点。这样：
+引擎在 `openPanel(mode)` / `closePanel()` 末尾回调 `this.app.onPanelModeChange(mode | null)`；`LibraryView` 挂上钩子，把 `store.settingsOpen = mode === 'settings'` 写入 app store，再用 Vue `<Teleport v-if="store.settingsOpen" :key="store.settingsMount" to="#cloud-sync-mount">` 把 `CloudSyncPanel` 装入占位点。这样：
 
 - 面板打开/关闭、切换到其他面板都会正确挂载/卸载 Vue 组件（清理监听器，无泄漏）。
 - 不破坏 `#settings-btn` 的开合逻辑与 `data-i` 图标体系。
 - 引擎保持纯 JS，不反向依赖 Vue 运行时。
+- **重挂载 key**：`app.store` 的 `setSettingsOpen(true)` 每次递增 `settingsMount`，作为 `<Teleport>` 的 `:key`。引擎在切换语言等场景下用 `innerHTML` 重建面板 body（`panelRebuild()` → `openSettings()`），会替换旧的 `#cloud-sync-mount` 节点；重复的 `'settings'` 事件携带相同的 `true`，若不递增 key，Teleport 会复用旧的（已脱离文档的）目标节点导致分区内容消失（TO 实测缺陷）。递增 key 强制 Teleport 重挂载、重新 `querySelector` 解析新节点。
 
 `BooksPanel` 云端入口改为 `v-if="cloud.enabled"`，未开启时隐藏（满足「未启用时隐藏云端入口」），登录态缺失时提示去「设置 → 云端同步」登录；其 `books.refresh()` 仍只在打开弹层且已登录时触发，冷启动不请求云书库。
 
@@ -69,7 +70,7 @@ watchSettings(localStorage, () => { if (canSync(...)) auth.pushSettings() })
 | `src/stores/cloudSync.ts` | 新增：开关 store + `canSync` 准入 + 测试注入 |
 | `src/components/CloudSyncPanel.vue` | 新增：设置内的账户/同步 UI（i18n 文案 `t()`、`role="switch"`、`aria-*`） |
 | `src/stores/auth.ts` | `lastSyncedAt` 状态，登录/同步置位、退出清空 |
-| `src/stores/app.ts` | `settingsOpen` 状态 |
+| `src/stores/app.ts` | `settingsOpen` + `settingsMount` 状态（重挂载 key） |
 | `src/main.ts` | 冷启动与 watcher 按 `canSync` 门控 |
 | `src/engine/ui-panel.js` | 设置内云端同步占位节 + `onPanelModeChange` 回调 |
 | `src/engine/main.d.ts` | `FolioApp.onPanelModeChange` 可选声明 |
