@@ -1,21 +1,24 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { useAppStore } from '@/stores/app';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useAuthStore } from '@/stores/auth';
-import { getText } from '@/engine/textstore.js';
-import { joinPages } from '@/tts/text-source';
-import { ReadAloud as Engine, type CloudAdapter, type CloudChunk, type LocalAdapter } from '@/tts/readaloud';
+import { useI18n } from '@/i18n';
+import { boxes } from '@/engine/text.js';
+import type { FolioApp, PageWords } from '@/engine/main.js';
+import { CloudTTSEngine, MAX_SYNC_CHARS, chunkForSync } from '@/tts/cloud';
 import { loadMili, type LoadedMili, type MiliSentence } from '@/tts/mili';
 import { defaultMiliAssets } from '@/tts/assets';
-import { CloudTTSEngine, MAX_SYNC_CHARS, chunkForSync } from '@/tts/cloud';
 import { decodeAudio } from '@/tts/decode';
 import { resample } from '@/tts/resample';
 import { WebAudioSink } from '@/tts/sink';
 import { getCloudFallback, setCloudFallback } from '@/tts/settings';
-import { useI18n } from '@/i18n';
-import type { Highlight, PlaybackState } from '@/tts/player';
+import type { LocalAdapter, CloudAdapter, CloudChunk } from '@/tts/readaloud';
+import { PageReadAloud } from '@/tts/page-readaloud';
+import { buildPageUnit, loadPosition, savePosition, type PageUnit } from '@/tts/page-units';
+import type { PlaybackState } from '@/tts/player';
 
-const app = useAppStore();
+const props = defineProps<{ app: FolioApp | null }>();
+const emit = defineEmits<{ (e: 'update:active', value: boolean): void }>();
+
 const auth = useAuthStore();
 const { t } = useI18n();
 
@@ -23,25 +26,41 @@ const active = ref(false); // a read-aloud session is live
 const loading = ref(false);
 const playback = ref<PlaybackState>('idle');
 const cloudFallback = ref(getCloudFallback(localStorage));
-const highlight = ref<Highlight | null>(null);
 const notice = ref<string | null>(null);
 const progress = ref<{ done: number; total: number } | null>(null);
+const badge = ref<{ source: 'local' | 'cloud'; degraded: boolean } | null>(null);
 
-const inReader = computed(() => app.mode === 'reader');
-
-let engine: Engine | null = null;
+let engine: PageReadAloud | null = null;
 let sink: WebAudioSink | null = null;
 let mili: LoadedMili | null = null;
 let miliPromise: Promise<LoadedMili> | null = null;
 let raf = 0;
 
-function highlightClass(i: number): string {
-  if (!highlight.value) return '';
-  return i >= highlight.value.charStart && i < highlight.value.charEnd ? 'said' : '';
+// Session navigation state (spread → page → sentence).
+let bookId: string | null = null;
+let pages: number[] = []; // the current spread's readable page numbers, in reading order
+let pi = 0; // index into `pages` for the next page to read
+let currentPage: number | null = null;
+let currentSentence = 0;
+let turningFrom: string | null = null; // spread key before an auto-turn
+let lastPages = ''; // last seen spread key, to detect manual turns
+
+function reader() {
+  return props.app?.reader ?? null;
 }
 
-/** The sentence's characters as a list, for the karaoke strip. */
-const chars = computed(() => [...(highlight.value?.text ?? '')]);
+/** The current spread's pages in reading order (rtl flips left/right). */
+function currentPages(): number[] {
+  const r = reader();
+  if (!r || !r.isOpen || r.phase !== 'reading' || !r.text) return [];
+  const { left, right } = r.spreadPages();
+  if (r.solo) {
+    const p = r.pageHere();
+    return p > 0 ? [p] : [];
+  }
+  const list = [left, right].filter((p): p is number => p != null && p > 0);
+  return r.meta?.rtl ? list.reverse() : list;
+}
 
 function setNotice(msg: string | null) {
   notice.value = msg;
@@ -59,7 +78,7 @@ async function ensureMili(): Promise<LoadedMili> {
     mili = await pending;
   } catch (err) {
     // Drop the cached rejection so a later tap retries instead of failing
-    // instantly, and clear any stale progress indicator (DO-843 #4).
+    // instantly, and clear any stale progress indicator.
     miliPromise = null;
     progress.value = null;
     throw err;
@@ -92,26 +111,146 @@ function cloudAdapter(): CloudAdapter {
   };
 }
 
+/** Wait until the page's words (with their places) are at hand, or the session ends. */
+function waitForWords(page: number): Promise<PageWords | null> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const settle = (v: PageWords | null) => {
+      if (!settled) {
+        settled = true;
+        resolve(v);
+      }
+    };
+    const check = (): PageWords | null | 'pending' => {
+      const r = reader();
+      if (!active.value || !r?.text) {
+        settle(null);
+        return null;
+      }
+      const t = r.text.words(page);
+      if (t) {
+        settle(t);
+        return t;
+      }
+      return 'pending';
+    };
+    if (check() !== 'pending') return;
+    // Extraction is in flight. Resolve as soon as it lands (the `then` callback
+    // fires on success) instead of guessing a wall-clock deadline that slow
+    // devices — mili synthesis runs on the main thread — routinely blow past.
+    const r = reader()!;
+    const t = r.text!.words(page, (p) => settle(p));
+    if (t) return settle(t);
+    // Safety net: poll in case the callback path is skipped, and give up only
+    // when the session ends or a broken page never yields words (generous grace,
+    // not a per-page deadline: working pages resolve via the callback above).
+    const started = performance.now();
+    const poll = () => {
+      if (settled) return;
+      if (check() === 'pending') {
+        if (performance.now() - started > 120000) settle(null);
+        else setTimeout(poll, 250);
+      }
+    };
+    setTimeout(poll, 250);
+  });
+}
+
+function renderHighlight(page: number, from: number, to: number) {
+  const r = reader();
+  const t = r?.text?.words(page);
+  if (!r?.ink || !t) return;
+  const wash = boxes(t, from, to);
+  if (!wash.length) return;
+  r.ink.setOver({ page, wash });
+}
+
+function clearHighlight() {
+  reader()?.ink?.setOver(null);
+}
+
+function savePositionNow() {
+  if (!bookId || currentPage == null) return;
+  savePosition(localStorage, { book: bookId, page: currentPage, sentence: currentSentence });
+}
+
+/** Start reading the current spread, optionally resuming at a saved page/sentence. */
+function beginSpread(resume?: { page?: number; index?: number }) {
+  if (!active.value) return;
+  pages = currentPages();
+  pi = 0;
+  let resumeIdx = 0;
+  if (resume?.page != null) {
+    const at = pages.indexOf(resume.page);
+    if (at >= 0) {
+      pi = at;
+      resumeIdx = resume.index ?? 0;
+    }
+  }
+  void readNextPage(resumeIdx);
+}
+
+/** Find and read the next readable page in the current spread, else auto-turn. */
+async function readNextPage(resumeIdx = 0) {
+  if (!active.value || !engine) return;
+  while (pi < pages.length) {
+    const page = pages[pi];
+    const t = await waitForWords(page);
+    if (!t) {
+      pi++;
+      continue;
+    }
+    const unit = buildPageUnit(page, t.str);
+    if (unit.sentences.length === 0) {
+      pi++; // blank page: skip it safely
+      continue;
+    }
+    if (resumeIdx >= unit.sentences.length) resumeIdx = 0;
+    startPage(page, unit, resumeIdx);
+    return;
+  }
+  autoTurn();
+}
+
+function startPage(page: number, unit: PageUnit, resumeIdx: number) {
+  currentPage = page;
+  currentSentence = resumeIdx;
+  engine!.startPage(page, unit, resumeIdx).catch(() => {});
+}
+
+/** The spread is done: turn to the next one (rtl-aware), else end. */
+function autoTurn() {
+  const r = reader();
+  if (!r || !active.value) return;
+  const rtl = !!r.meta?.rtl;
+  const before = currentPages().join(',');
+  const ok = rtl ? r.prev() : r.next();
+  if (!ok) {
+    stop();
+    return;
+  }
+  turningFrom = before;
+  // loop() sees the spread change (or the turn settle back) and calls beginSpread().
+}
+
+/** A page finished mid-turn; stop producing that page without tearing down. */
+function stopCurrentPage() {
+  engine?.stop();
+  clearHighlight();
+  badge.value = null;
+  playback.value = 'idle';
+}
+
 async function start() {
-  const id = app.currentBookId;
-  if (!id) {
+  const r = reader();
+  const id = r?.meta?.id;
+  if (!id || !r?.isOpen) {
     setNotice(t('readAloud.openABookFirst'));
     return;
   }
   setNotice(null);
   loading.value = true;
   try {
-    const pages = await waitForText(id);
-    if (!pages) {
-      setNotice(t('readAloud.stillLoadingText'));
-      return;
-    }
-    const text = joinPages(pages);
-    if (!text) {
-      setNotice(t('readAloud.nothingToRead'));
-      return;
-    }
-
     sink = new WebAudioSink();
     await sink.resume();
     const m = await ensureMili();
@@ -119,23 +258,39 @@ async function start() {
     const local: LocalAdapter = localAdapter(m);
     const cloud: CloudAdapter = cloudAdapter();
 
-    engine = new Engine(text, {
+    engine = new PageReadAloud({
       local,
       cloud,
       decode: (bytes) => decodeAudio(bytes, sink!.ctx),
       sink,
       cloudFallback: cloudFallback.value,
       sampleRate: sink.sampleRate,
+      onSentence: (page, index, from, to) => {
+        if (page !== currentPage) return;
+        currentSentence = index;
+        renderHighlight(page, from, to);
+        const sent = engine?.player.currentSentence;
+        badge.value = sent ? { source: sent.source, degraded: !!sent.degraded } : null;
+        savePositionNow();
+      },
+      onPageEnd: (page) => {
+        if (page !== currentPage) return;
+        clearHighlight();
+        pi++;
+        void readNextPage(0);
+      },
     });
     engine.player.onState((s) => (playback.value = s));
-    engine.player.onHighlight((h) => (highlight.value = h));
-    engine.player.onError((e) => setNotice(e.message));
-    engine.player.onEnd(() => {
-      highlight.value = null;
+    engine.player.onError((e) => {
+      setNotice(e.message);
+      stop();
     });
 
+    bookId = id;
     active.value = true;
-    void engine.start();
+    emit('update:active', true);
+    const saved = loadPosition(localStorage, id);
+    beginSpread(saved && saved.book === id ? { page: saved.page, index: saved.sentence } : undefined);
   } catch (err) {
     setNotice(err instanceof Error ? err.message : String(err));
   } finally {
@@ -143,24 +298,29 @@ async function start() {
   }
 }
 
-/** The text store is filled in the background after opening; poll briefly. */
-async function waitForText(id: string): Promise<string[] | null> {
-  for (let i = 0; i < 6; i++) {
-    const pages = await getText(id);
-    if (pages) return pages;
-    await new Promise((r) => setTimeout(r, 2000));
-  }
-  return null;
-}
-
 function stop() {
+  savePositionNow();
   engine?.stop();
   engine = null;
   sink?.close().catch(() => {});
   sink = null;
   active.value = false;
-  highlight.value = null;
+  emit('update:active', false);
+  badge.value = null;
   playback.value = 'idle';
+  clearHighlight();
+  bookId = null;
+  pages = [];
+  pi = 0;
+  currentPage = null;
+  currentSentence = 0;
+  turningFrom = null;
+  lastPages = '';
+}
+
+function toggle() {
+  if (active.value) stop();
+  else void start();
 }
 
 function pauseResume() {
@@ -177,7 +337,36 @@ function toggleCloudFallback() {
 }
 
 function loop() {
-  engine?.player.tick();
+  if (engine) {
+    engine.tick();
+    if (active.value) {
+      const r = reader();
+      if (!r || r.phase !== 'reading') {
+        // The reader closed (or is closing) underneath us: stop right away.
+        stop();
+      } else {
+        const now = currentPages().join(',');
+        if (turningFrom !== null) {
+          if (now !== turningFrom) {
+            // The auto-turn landed on a new spread: read it.
+            turningFrom = null;
+            void beginSpread();
+          } else if (!r.flights.length && !r.fan) {
+            // The turn settled back on the same spread (reversed or aborted):
+            // recover by re-reading the current spread instead of killing the
+            // session on a fixed timeout (slow devices take tens of seconds).
+            turningFrom = null;
+            void beginSpread();
+          }
+        } else if (lastPages !== '' && now !== '' && now !== lastPages) {
+          // The user turned the page by hand: read the new spread instead.
+          stopCurrentPage();
+          void beginSpread();
+        }
+        lastPages = now;
+      }
+    }
+  }
   raf = requestAnimationFrame(loop);
 }
 
@@ -189,65 +378,34 @@ onBeforeUnmount(() => {
   cancelAnimationFrame(raf);
   stop();
 });
+
+defineExpose({ toggle });
 </script>
 
 <template>
   <Teleport to="body">
-    <!-- The read-aloud entry point, only in the reader. -->
-    <button
-      v-if="inReader && !active"
-      type="button"
-      class="tts-fab"
-      :disabled="loading"
-      :aria-label="t('readAloud.readAloud')"
-      :title="t('readAloud.readThisBookAloud')"
-      @click="start"
-    >
-      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M11 5 6 9H3v6h3l5 4z" />
-        <path d="M15.5 8.5a5 5 0 0 1 0 7" />
-        <path d="M18 6a8.5 8.5 0 0 1 0 12" />
-      </svg>
-    </button>
+    <!-- A compact status chip (no text strip): the reading now follows the page. -->
+    <section v-if="active" class="tts-chip" :aria-label="t('readAloud.readAloud')">
+      <button type="button" class="ib" @click="pauseResume" :aria-label="playback === 'playing' ? t('readAloud.pause') : t('readAloud.resume')">
+        <svg v-if="playback === 'playing'" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><rect x="7" y="5" width="4" height="14" /><rect x="13" y="5" width="4" height="14" /></svg>
+        <svg v-else viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
+      </button>
+      <button type="button" class="ib" @click="stop" :aria-label="t('readAloud.stop')">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1.5" /></svg>
+      </button>
 
-    <!-- Karaoke strip + controls while a session is live. -->
-    <section v-if="active" class="tts-strip" :aria-label="t('readAloud.readAloud')">
-      <div class="tts-text" aria-live="off">
-        <span
-          v-for="(c, i) in chars"
-          :key="i"
-          class="tts-char"
-          :class="highlightClass(i)"
-        >{{ c }}</span>
-      </div>
+      <span v-if="badge?.source === 'cloud'" class="tts-badge" :class="{ degraded: badge.degraded }">
+        {{ t('readAloud.cloudSpeech') }}{{ badge.degraded ? t('readAloud.degraded') : '' }}
+      </span>
 
-      <div class="tts-bar">
-        <button type="button" class="ib" @click="pauseResume">
-          <svg v-if="playback === 'playing'" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><rect x="7" y="5" width="4" height="14" /><rect x="13" y="5" width="4" height="14" /></svg>
-          <svg v-else viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
-        </button>
-        <button type="button" class="ib" @click="stop" :aria-label="t('readAloud.stop')">
-          <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1.5" /></svg>
-        </button>
-
-        <span v-if="highlight?.source === 'cloud'" class="tts-badge" :class="{ degraded: highlight?.degraded }">
-          {{ t('readAloud.cloudSpeech') }}{{ highlight?.degraded ? t('readAloud.degraded') : '' }}
-        </span>
-
-        <label class="tts-toggle">
-          <input type="checkbox" :checked="cloudFallback" @change="toggleCloudFallback" />
-          <span>{{ t('readAloud.cloudFallback') }}</span>
-        </label>
-      </div>
-
-      <div v-if="cloudFallback" class="tts-warn">
-        {{ t('readAloud.cloudFallbackWarn') }}
-      </div>
+      <label class="tts-toggle" :title="t('readAloud.cloudFallbackWarn')">
+        <input type="checkbox" :checked="cloudFallback" @change="toggleCloudFallback" />
+        <span>{{ t('readAloud.cloudFallback') }}</span>
+      </label>
     </section>
 
-    <!-- Load progress and failures surface here regardless of whether a
-         playback strip is up: a failed engine load happens before `active`
-         flips, so the old in-strip notice was unreachable (DO-843 #4). -->
+    <!-- Load progress and failures surface regardless of whether the chip is up:
+         a failed engine load happens before `active` flips. -->
     <div v-if="notice" class="tts-notice" role="alert">{{ notice }}</div>
     <div v-if="progress" class="tts-progress">
       {{ t('readAloud.downloadingModel', { pct: Math.round((progress.done / progress.total) * 100) }) }}
@@ -256,66 +414,25 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.tts-fab {
-  position: fixed;
-  right: 18px;
-  bottom: 96px;
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  border: 1px solid color-mix(in srgb, var(--fg) 18%, transparent);
-  background: var(--panel);
-  color: var(--fg);
-  box-shadow: var(--lift);
-  cursor: pointer;
-  z-index: 30;
-  display: grid;
-  place-items: center;
-}
-.tts-fab svg {
-  width: 22px;
-  height: 22px;
-}
-.tts-fab:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.tts-strip {
+.tts-chip {
   position: fixed;
   left: 50%;
-  bottom: 18px;
+  bottom: calc(var(--b) + 80px);
   transform: translateX(-50%);
-  width: min(680px, calc(100vw - 32px));
-  padding: 12px 14px;
-  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 999px;
   background: color-mix(in srgb, var(--panel) 92%, transparent);
   color: var(--fg);
   box-shadow: var(--lift);
   z-index: 35;
   backdrop-filter: blur(6px);
 }
-.tts-text {
-  font-size: 1.15rem;
-  line-height: 1.9;
-  max-height: 4.5em;
-  overflow: hidden;
-}
-.tts-char {
-  white-space: pre-wrap;
-}
-.tts-char.said {
-  color: var(--fill2);
-  font-weight: 650;
-}
-.tts-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-}
-.tts-bar .ib {
-  width: 34px;
-  height: 34px;
+.tts-chip .ib {
+  width: 32px;
+  height: 32px;
   display: grid;
   place-items: center;
   border: none;
@@ -324,20 +441,20 @@ onBeforeUnmount(() => {
   cursor: pointer;
   border-radius: 8px;
 }
-.tts-bar .ib:hover {
+.tts-chip .ib:hover {
   background: color-mix(in srgb, var(--fg) 10%, transparent);
 }
-.tts-bar svg {
+.tts-chip svg {
   width: 18px;
   height: 18px;
 }
 .tts-badge {
-  margin-left: auto;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   padding: 3px 9px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--fill2) 18%, transparent);
   color: var(--fill2);
+  white-space: nowrap;
 }
 .tts-badge.degraded {
   background: color-mix(in srgb, #b33 18%, transparent);
@@ -350,6 +467,7 @@ onBeforeUnmount(() => {
   font-size: 0.82rem;
   opacity: 0.85;
   cursor: pointer;
+  white-space: nowrap;
 }
 .tts-notice {
   position: fixed;
@@ -364,11 +482,6 @@ onBeforeUnmount(() => {
   color: #b33;
   font-size: 0.85rem;
   box-shadow: var(--lift);
-}
-.tts-warn {
-  margin-top: 8px;
-  font-size: 0.82rem;
-  color: color-mix(in srgb, #b33 82%, var(--fg));
 }
 .tts-progress {
   position: fixed;

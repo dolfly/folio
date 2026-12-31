@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, watch } from 'vue';
+import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAppStore } from '@/stores/app';
 import { useI18n } from '@/i18n';
@@ -15,7 +15,9 @@ const router = useRouter();
 const store = useAppStore();
 const { t } = useI18n();
 
-let app: FolioApp | null = null;
+const app = shallowRef<FolioApp | null>(null);
+const readAloud = ref<{ toggle(): void } | null>(null);
+const readActive = ref(false);
 let observer: MutationObserver | null = null;
 
 /**
@@ -35,7 +37,7 @@ let pendingTarget: Target | null = null;
 function engineAt(target: Target): boolean {
   const mode = document.body.dataset.mode;
   if (target.name === 'shelf') return mode !== 'reading';
-  return mode === 'reading' && app?.reader?.meta?.id === target.id;
+  return mode === 'reading' && app.value?.reader?.meta?.id === target.id;
 }
 
 /** Mirror the engine's mode/theme/current book into the Pinia store. */
@@ -43,7 +45,7 @@ function syncStoreFromEngine() {
   const mode = engineMode();
   store.setMode(mode);
   store.setTheme(document.body.dataset.theme || 'light');
-  const meta = mode === 'reader' ? app?.reader?.meta : null;
+  const meta = mode === 'reader' ? app.value?.reader?.meta : null;
   store.setCurrentBook(meta?.id ?? null, meta?.title ?? null);
 }
 
@@ -52,7 +54,7 @@ function syncUrlFromEngine() {
   if (pendingTarget) return; // a URL→engine transition is still settling
   const mode = engineMode();
   if (mode === 'reader') {
-    const id = app?.reader?.meta?.id;
+    const id = app.value?.reader?.meta?.id;
     if (id && route.name !== 'reader') {
       router.replace({ name: 'reader', params: { id } }).catch(() => {});
     }
@@ -69,7 +71,7 @@ function reflectEngineState() {
 
 /** Drive the engine from the URL: back/forward, manual hash edits, cold-start deep links. */
 function applyUrlToEngine(name: unknown, id: unknown) {
-  if (!app) return;
+  if (!app.value) return;
   const target: Target = name === 'reader' && typeof id === 'string' && id
     ? { name: 'reader', id }
     : { name: 'shelf' };
@@ -78,18 +80,18 @@ function applyUrlToEngine(name: unknown, id: unknown) {
     return;
   }
   pendingTarget = target;
-  if (target.name === 'reader') app.openBookById(target.id);
-  else if (app.reader.isOpen) app.reader.close();
+  if (target.name === 'reader') app.value.openBookById(target.id);
+  else if (app.value.reader.isOpen) app.value.reader.close();
 }
 
 onMounted(async () => {
   // Build the WebGL scene and wire the DOM. This is the only imperative entry point;
   // Vue owns the markup below, the engine owns the scene and its DOM behaviour.
-  app = await boot();
+  app.value = await boot();
 
   // The engine owns the side panel; it reports mode changes so the Vue shell can
   // mount/unmount the cloud-sync section it renders as a placeholder (DO-887).
-  app.onPanelModeChange = (mode) => store.setSettingsOpen(mode === 'settings');
+  app.value.onPanelModeChange = (mode) => store.setSettingsOpen(mode === 'settings');
 
   syncStoreFromEngine();
   observer = new MutationObserver(reflectEngineState);
@@ -133,7 +135,7 @@ onBeforeUnmount(() => {
     </div>
   </header>
 
-  <ReadAloud />
+  <ReadAloud ref="readAloud" :app="app" @update:active="readActive = $event" />
 
   <div id="finder" role="group" :aria-label="t('book.whatWasFound')" hidden>
     <button type="button" class="ib" id="find-prev" data-i="left" data-n="book.oneBefore"></button>
@@ -155,6 +157,7 @@ onBeforeUnmount(() => {
       <button type="button" id="rb-pages" :aria-label="t('reader.goToPage')"><span id="rb-left">1</span><i aria-hidden="true">–</i><span id="rb-right">2</span></button>
       <button type="button" class="ib" id="rb-next" data-i="right" data-n="reader.nextPage"></button>
       <button type="button" class="ib" id="rb-bookmark" data-i="flag" data-n="reader.bookmark" aria-pressed="false"></button>
+      <button type="button" class="ib" id="rb-read" data-i="read" :aria-pressed="readActive" :title="readActive ? t('readAloud.stopReading') : t('readAloud.startReading')" :aria-label="readActive ? t('readAloud.stopReading') : t('readAloud.startReading')" @click="readAloud?.toggle()"></button>
     </div>
     <button type="button" class="ib" id="rb-hand" data-i="hand" data-n="reader.noTool" aria-pressed="true"></button>
     <div class="tray-tools" role="group" :aria-label="t('reader.tools')">
