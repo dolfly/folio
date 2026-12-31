@@ -28,6 +28,9 @@ Flow across three content spreads [2,3] -> [4,5] -> [6,7]:
   RA5  the new spread draining auto-turns; reading continues on the next one.
   RA7  closing the reader mid-read tears the session down (chip gone).
   RA8  zero page errors across the whole run.
+  RA9  en-US locale smoke (i18n rebase round): the toggle reads 'Start reading'
+       / 'Stop reading' and starts/stops a session. The main context runs with
+       locale='zh-CN' so RA1/RA2d assert the zh-CN labels deterministically.
 """
 import json, os, sys, time
 from playwright.sync_api import sync_playwright
@@ -205,7 +208,7 @@ with sync_playwright() as p:
         '--use-gl=swiftshader', '--enable-unsafe-swiftshader',
         '--autoplay-policy=no-user-gesture-required',
     ])
-    ctx = browser.new_context(viewport={'width': 1400, 'height': 900})
+    ctx = browser.new_context(viewport={'width': 1400, 'height': 900}, locale='zh-CN')
     ctx.set_default_timeout(300000)  # synthesis jank can hold the main thread for a minute
     page = ctx.new_page()
     errors = []
@@ -350,6 +353,52 @@ with sync_playwright() as p:
     tc('RA7 reader closed mid-read: session torn down', bool(st) and not st['open'] and not st['chip'], json.dumps(st))
 
     tc('RA8 zero page errors across the whole run', not errors, ';'.join(errors[:3]))
+
+    # ---------- RA9 en-US locale smoke: i18n labels + toggle still work ----------
+    ctx2 = browser.new_context(viewport={'width': 1400, 'height': 900}, locale='en-US')
+    ctx2.set_default_timeout(300000)
+    pg = ctx2.new_page()
+    errs2 = []
+    pg.on('pageerror', lambda e: errs2.append(str(e)[:300]))
+    pg.goto(BASE + '/', wait_until='networkidle', timeout=120000)
+    pg.wait_for_timeout(4000)
+    pg.set_input_files('#file-input', fixture())
+    book2 = None
+    for _ in range(90):
+        got = [b for b in books(pg) if (b.get('fileName') or '').endswith('readaloud.pdf')]
+        if got:
+            book2 = got[0]
+            break
+        pg.wait_for_timeout(1000)
+    opened2 = False
+    if book2:
+        for _ in range(6):
+            pg.mouse.click(700, 450)
+            pg.wait_for_timeout(2000)
+            if pg.evaluate("() => window.folio.reader.isOpen"):
+                opened2 = True
+                break
+    ready2 = opened2 and wait_reading(pg)
+    ui9 = chip(pg) if ready2 else None
+    start_ok = bool(ui9) and ui9['label'] == 'Start reading' and ui9['pressed'] == 'false'
+    if start_ok:
+        pg.click('#rb-read')
+        t0 = time.time()
+        while time.time() - t0 < 300:
+            pg.wait_for_timeout(2000)
+            pos9 = position(pg, book2['id'])
+            if pos9:
+                break
+        ui9 = chip(pg)
+    stop_ok = bool(ui9) and ui9['chip'] and ui9['label'] == 'Stop reading' and ui9['pressed'] == 'true'
+    if stop_ok:
+        pg.click('#rb-read')
+        pg.wait_for_timeout(3000)
+        ui9 = chip(pg)
+    back_ok = bool(ui9) and not ui9['chip'] and ui9['label'] == 'Start reading'
+    tc('RA9 en-US locale: Start/Stop reading labels, session starts and stops',
+       ready2 and start_ok and stop_ok and back_ok and not errs2,
+       f'ready={ready2} start={start_ok} stop={stop_ok} back={back_ok} errs={errs2[:1]}')
     browser.close()
 
 print('---SUMMARY---')
