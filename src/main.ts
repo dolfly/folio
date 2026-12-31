@@ -3,6 +3,7 @@ import { createPinia } from 'pinia';
 import App from './App.vue';
 import router from './router';
 import { useAuthStore } from './stores/auth';
+import { canSync, useCloudSyncStore } from './stores/cloudSync';
 import { watchSettings } from './api/sync-watch';
 import { initI18n } from './i18n';
 import './styles/app.css';
@@ -19,21 +20,31 @@ const pinia = createPinia();
 app.use(pinia);
 app.use(router);
 
-// Restore a saved session, then bring settings in line with the server: a
-// non-empty server wins (pull, and a reload applies it); an empty one receives
-// the local settings (the first upload). Offline this fails quietly.
+// Restore the saved session and the cloud-sync switch. The switch defaults to
+// OFF, so a cold start makes no account or cloud request at all until the user
+// turns it on in Settings (DO-887).
 const auth = useAuthStore(pinia);
+const cloud = useCloudSyncStore(pinia);
 auth.restore();
-void auth
-  .syncNow()
-  .then((result) => {
-    if (result === 'pull' && typeof window !== 'undefined') window.location.reload();
-  })
-  .catch(() => {});
+cloud.restore();
 
-// Settings the engine writes are pushed to the server (debounced) while signed
-// in, so the bookshelf stays in sync across the desktop and the web.
+// Bring settings in line with the server only when cloud sync is on AND a
+// session exists: a non-empty server wins (pull, and a reload applies it); an
+// empty one receives the local settings (the first upload). Offline this fails
+// quietly.
+if (canSync(cloud.enabled, auth.isLoggedIn)) {
+  void auth
+    .syncNow()
+    .then((result) => {
+      if (result === 'pull' && typeof window !== 'undefined') window.location.reload();
+    })
+    .catch(() => {});
+}
+
+// Settings the engine writes are pushed to the server (debounced) while cloud
+// sync is on and the user is signed in. With the switch off, writes stay local.
 watchSettings(window.localStorage, () => {
+  if (!canSync(cloud.enabled, auth.isLoggedIn)) return;
   void auth.pushSettings().catch(() => {});
 });
 

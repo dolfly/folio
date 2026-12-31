@@ -6,8 +6,8 @@ import { useI18n } from '@/i18n';
 import { boot } from '@/engine/main.js';
 import type { FolioApp } from '@/engine/main.js';
 import type { AppMode } from '@/stores/app';
-import AccountButton from '@/components/AccountButton.vue';
 import BooksPanel from '@/components/BooksPanel.vue';
+import CloudSyncPanel from '@/components/CloudSyncPanel.vue';
 import ReadAloud from '@/components/ReadAloud.vue';
 
 const route = useRoute();
@@ -87,6 +87,10 @@ onMounted(async () => {
   // Vue owns the markup below, the engine owns the scene and its DOM behaviour.
   app = await boot();
 
+  // The engine owns the side panel; it reports mode changes so the Vue shell can
+  // mount/unmount the cloud-sync section it renders as a placeholder (DO-887).
+  app.onPanelModeChange = (mode) => store.setSettingsOpen(mode === 'settings');
+
   syncStoreFromEngine();
   observer = new MutationObserver(reflectEngineState);
   observer.observe(document.body, {
@@ -125,7 +129,6 @@ onBeforeUnmount(() => {
       <button type="button" class="ib" id="light-btn" data-n="room.lightAndRoom" aria-haspopup="true" aria-expanded="false"><span data-i="lamp"></span><span id="light-time"></span></button>
       <button type="button" class="ib s" id="add-btn" data-i="plus" data-n="shelf.addBooks" aria-haspopup="true" aria-expanded="false"></button>
       <BooksPanel />
-      <AccountButton />
       <button type="button" class="ib" id="settings-btn" data-i="settings" data-n="settings.title"></button>
     </div>
   </header>
@@ -225,4 +228,8 @@ onBeforeUnmount(() => {
   <input type="file" id="folder-input" webkitdirectory multiple hidden>
   <input type="file" id="cover-input" accept="image/*" hidden>
   <input type="file" id="backup-input" accept=".zip,application/zip" hidden>
+
+  <Teleport v-if="store.settingsOpen" :key="store.settingsMount" to="#cloud-sync-mount">
+    <CloudSyncPanel />
+  </Teleport>
 </template>

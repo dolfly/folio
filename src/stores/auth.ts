@@ -40,6 +40,8 @@ export const useAuthStore = defineStore('auth', {
     busy: false,
     error: null as string | null,
     lastPushed: null as Record<string, string> | null,
+    /** Epoch millis of the last successful pull/push; null when never synced. */
+    lastSyncedAt: null as number | null,
   }),
 
   getters: {
@@ -111,6 +113,7 @@ export const useAuthStore = defineStore('auth', {
       this.token = null;
       this.user = null;
       this.lastPushed = null;
+      this.lastSyncedAt = null;
       this._saveSession();
     },
 
@@ -124,18 +127,23 @@ export const useAuthStore = defineStore('auth', {
       const local = collectSettings(getStorage());
       const { settings } = await getClient().getSettings(this.token);
       const d = syncDecision(local, settings);
+      let result: 'pull' | 'push' | 'unchanged';
       if (d.direction === 'pull') {
         if (!settingsEqual(local, d.settings)) {
           applySettings(getStorage(), d.settings);
           this.lastPushed = d.settings;
-          return 'pull';
+          result = 'pull';
+        } else {
+          this.lastPushed = d.settings;
+          result = 'unchanged';
         }
+      } else {
+        await getClient().putSettings(this.token, d.settings);
         this.lastPushed = d.settings;
-        return 'unchanged';
+        result = 'push';
       }
-      await getClient().putSettings(this.token, d.settings);
-      this.lastPushed = d.settings;
-      return 'push';
+      this.lastSyncedAt = Date.now();
+      return result;
     },
 
     /** Upload the local settings, skipping when nothing changed since the last push. */
@@ -145,6 +153,7 @@ export const useAuthStore = defineStore('auth', {
       if (this.lastPushed && settingsEqual(local, this.lastPushed)) return;
       const { settings } = await getClient().putSettings(this.token, local);
       this.lastPushed = settings;
+      this.lastSyncedAt = Date.now();
     },
   },
 });
