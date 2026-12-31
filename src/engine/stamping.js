@@ -597,9 +597,9 @@ export const foilOf = (look) => {
 
 /** What stamps a spine: how its styles are called by the ones who look after a book's details (ui.js). */
 export const SPINES = [
-  { key: 'serif', label: 'Lettering' },
-  { key: 'mono', label: 'Label' },
-  { key: 'sans', label: 'Compartments' },
+  { key: 'serif', label: 'stamping.lettering' },
+  { key: 'mono', label: 'stamping.label' },
+  { key: 'sans', label: 'stamping.compartments' },
 ];
 
 /** Where a leather spine in compartments has its raised bands, from the head down (cm; H: its height), or none. */

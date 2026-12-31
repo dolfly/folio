@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ReadAloud, planReadAloud, type CloudAdapter, type LocalAdapter } from '@/tts/readaloud';
 import type { MiliSentence } from '@/tts/mili';
 import type { Sentence, Sink } from '@/tts/player';
+import { enUS } from '@/i18n/locales/en-US';
 
 class FakeSink implements Sink {
   sampleRate = 24000;
@@ -90,7 +91,8 @@ describe('ReadAloud routing', () => {
     const errors: Error[] = [];
     ra.player.onError((e) => errors.push(e));
     await ra.start();
-    expect(errors[0]?.message).toBe('没有可用的朗读引擎');
+    // The message is localised; the test env defaults to en-US (see readAloud.noEngine).
+    expect(errors[0]?.message).toBe(enUS.readAloud.noEngine);
   });
 
   it('does not fall back to cloud when the switch is off', async () => {
@@ -131,7 +133,7 @@ describe('ReadAloud routing', () => {
     ra.player.onError((e) => errors.push(e));
     await ra.start();
     expect(errors.length).toBeGreaterThan(0);
-    expect(errors[0].message).toContain('本地朗读引擎失败');
+    expect(errors[0].message).toBe(enUS.readAloud.localFailedNoCloud);
   });
 
   it('throttles the producer so a fast engine never queues the whole book (B1)', async () => {

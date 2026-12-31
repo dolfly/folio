@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAppStore } from '@/stores/app';
+import { useI18n } from '@/i18n';
 import { boot } from '@/engine/main.js';
 import type { FolioApp } from '@/engine/main.js';
 import type { AppMode } from '@/stores/app';
@@ -12,6 +13,7 @@ import ReadAloud from '@/components/ReadAloud.vue';
 const route = useRoute();
 const router = useRouter();
 const store = useAppStore();
+const { t } = useI18n();
 
 let app: FolioApp | null = null;
 let observer: MutationObserver | null = null;
@@ -107,52 +109,52 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <canvas id="stage" aria-label="Bookshelf"></canvas>
+  <canvas id="stage" :aria-label="t('common.bookshelf')"></canvas>
 
   <header id="bar">
     <div class="cap">
-      <button type="button" class="ib r" id="rb-close" data-i="left" data-n="Back to the shelf"></button>
-      <button type="button" class="ib" id="now-btn" data-i="index" data-n="All books"></button>
-      <button type="button" class="ib" id="find-btn" data-i="loupe" data-n="Search"></button>
-      <button type="button" class="ib s" id="sort-btn" data-i="arrange" data-n="Arrange the shelf" aria-haspopup="true" aria-expanded="false"></button>
+      <button type="button" class="ib r" id="rb-close" data-i="left" data-n="reader.backToShelf"></button>
+      <button type="button" class="ib" id="now-btn" data-i="index" data-n="common.allBooks"></button>
+      <button type="button" class="ib" id="find-btn" data-i="loupe" data-n="reader.searchYourBooks"></button>
+      <button type="button" class="ib s" id="sort-btn" data-i="arrange" data-n="arrange.arrangeShelf" aria-haspopup="true" aria-expanded="false"></button>
     </div>
     <button type="button" id="bar-name" hidden></button>
     <div class="cap">
-      <button type="button" class="ib" id="type-btn" data-i="type" data-n="Type" aria-pressed="false" hidden></button>
-      <button type="button" class="ib" id="details-btn" data-i="info" data-n="About this book"></button>
-      <button type="button" class="ib" id="light-btn" data-n="Light and room" aria-haspopup="true" aria-expanded="false"><span data-i="lamp"></span><span id="light-time"></span></button>
-      <button type="button" class="ib s" id="add-btn" data-i="plus" data-n="Add books" aria-haspopup="true" aria-expanded="false"></button>
+      <button type="button" class="ib" id="type-btn" data-i="type" data-n="type.type" aria-pressed="false" hidden></button>
+      <button type="button" class="ib" id="details-btn" data-i="info" data-n="details.aboutThisBook"></button>
+      <button type="button" class="ib" id="light-btn" data-n="room.lightAndRoom" aria-haspopup="true" aria-expanded="false"><span data-i="lamp"></span><span id="light-time"></span></button>
+      <button type="button" class="ib s" id="add-btn" data-i="plus" data-n="shelf.addBooks" aria-haspopup="true" aria-expanded="false"></button>
       <BooksPanel />
       <AccountButton />
-      <button type="button" class="ib" id="settings-btn" data-i="settings" data-n="Settings"></button>
+      <button type="button" class="ib" id="settings-btn" data-i="settings" data-n="settings.title"></button>
     </div>
   </header>
 
   <ReadAloud />
 
-  <div id="finder" role="group" aria-label="What was found" hidden>
-    <button type="button" class="ib" id="find-prev" data-i="left" data-n="The one before"></button>
+  <div id="finder" role="group" :aria-label="t('book.whatWasFound')" hidden>
+    <button type="button" class="ib" id="find-prev" data-i="left" data-n="book.oneBefore"></button>
     <button type="button" id="find-what"></button>
-    <button type="button" class="ib" id="find-next" data-i="right" data-n="The next one"></button>
-    <button type="button" class="ib" id="find-end" data-i="close" data-n="End the search"></button>
+    <button type="button" class="ib" id="find-next" data-i="right" data-n="book.nextOne"></button>
+    <button type="button" class="ib" id="find-end" data-i="close" data-n="book.endSearch"></button>
   </div>
 
   <section id="empty" hidden>
-    <button type="button" id="empty-add" data-i="plus" data-n="Add books"></button>
-    <button type="button" class="btn" id="empty-folder">Add a folder</button>
-    <button type="button" class="btn" id="empty-catalogue">Catalogue</button>
+    <button type="button" id="empty-add" data-i="plus" data-n="shelf.addBooks"></button>
+    <button type="button" class="btn" id="empty-folder">{{ t('shelf.addFolder') }}</button>
+    <button type="button" class="btn" id="empty-catalogue">{{ t('catalogue.catalogue') }}</button>
   </section>
 
-  <nav id="tray" aria-label="Pages and tools" hidden>
+  <nav id="tray" :aria-label="t('reader.pagesAndTools')" hidden>
     <button type="button" class="ib" id="rb-back" hidden></button>
     <div class="tray-pages">
-      <button type="button" class="ib" id="rb-prev" data-i="left" data-n="Previous page"></button>
-      <button type="button" id="rb-pages" aria-label="Go to a page"><span id="rb-left">1</span><i aria-hidden="true">–</i><span id="rb-right">2</span></button>
-      <button type="button" class="ib" id="rb-next" data-i="right" data-n="Next page"></button>
-      <button type="button" class="ib" id="rb-bookmark" data-i="flag" data-n="Bookmark" aria-pressed="false"></button>
+      <button type="button" class="ib" id="rb-prev" data-i="left" data-n="reader.previousPage"></button>
+      <button type="button" id="rb-pages" :aria-label="t('reader.goToPage')"><span id="rb-left">1</span><i aria-hidden="true">–</i><span id="rb-right">2</span></button>
+      <button type="button" class="ib" id="rb-next" data-i="right" data-n="reader.nextPage"></button>
+      <button type="button" class="ib" id="rb-bookmark" data-i="flag" data-n="reader.bookmark" aria-pressed="false"></button>
     </div>
-    <button type="button" class="ib" id="rb-hand" data-i="hand" data-n="No tool" aria-pressed="true"></button>
-    <div class="tray-tools" role="group" aria-label="Tools">
+    <button type="button" class="ib" id="rb-hand" data-i="hand" data-n="reader.noTool" aria-pressed="true"></button>
+    <div class="tray-tools" role="group" :aria-label="t('reader.tools')">
       <button type="button" id="rb-pen" data-tool="pen" aria-pressed="false"></button>
       <button type="button" id="rb-pencil" data-tool="pencil" aria-pressed="false"></button>
       <button type="button" id="rb-yellow" data-tool="yellow" aria-pressed="false"></button>
@@ -160,59 +162,59 @@ onBeforeUnmount(() => {
       <button type="button" id="rb-eraser" data-tool="eraser" aria-pressed="false"></button>
     </div>
     <div class="tray-more">
-      <button type="button" class="ib" id="rb-undo" data-i="undo" data-n="Undo" disabled></button>
-      <button type="button" class="ib" id="rb-redo" data-i="redo" data-n="Redo" disabled></button>
-      <button type="button" class="ib" id="rb-mag" data-i="glass" data-n="Reading glass" aria-pressed="false"></button>
+      <button type="button" class="ib" id="rb-undo" data-i="undo" data-n="common.undo" disabled></button>
+      <button type="button" class="ib" id="rb-redo" data-i="redo" data-n="common.redo" disabled></button>
+      <button type="button" class="ib" id="rb-mag" data-i="glass" data-n="reader.readingGlass" aria-pressed="false"></button>
     </div>
   </nav>
-  <button type="button" id="tray-mini" aria-label="Tools"></button>
+  <button type="button" id="tray-mini" :aria-label="t('reader.tools')"></button>
 
   <div class="pop menu" id="add-menu" role="menu" hidden tabindex="-1">
-    <button type="button" role="menuitem" id="add-catalogue"><span data-i="globe"></span>Catalogue</button>
-    <button type="button" role="menuitem" id="add-files"><span data-i="file"></span>Files</button>
-    <button type="button" role="menuitem" id="add-folder-btn"><span data-i="folder"></span>A folder, as a shelf</button>
+    <button type="button" role="menuitem" id="add-catalogue"><span data-i="globe"></span>{{ t('catalogue.catalogue') }}</button>
+    <button type="button" role="menuitem" id="add-files"><span data-i="file"></span>{{ t('shelf.files') }}</button>
+    <button type="button" role="menuitem" id="add-folder-btn"><span data-i="folder"></span>{{ t('shelf.folderAsShelf') }}</button>
   </div>
 
-  <div class="pop" id="arrange-pop" aria-label="Arrange the shelf" hidden tabindex="-1">
+  <div class="pop" id="arrange-pop" :aria-label="t('arrange.arrangeShelf')" hidden tabindex="-1">
     <div class="cols">
-      <div class="menu" id="ap-group" role="radiogroup" aria-label="Group"><h3>Group</h3></div>
-      <div class="menu" id="ap-order" role="radiogroup" aria-label="Order"><h3>Order</h3></div>
+      <div class="menu" id="ap-group" role="radiogroup" :aria-label="t('arrange.group')"><h3>{{ t('arrange.group') }}</h3></div>
+      <div class="menu" id="ap-order" role="radiogroup" :aria-label="t('arrange.order')"><h3>{{ t('arrange.order') }}</h3></div>
     </div>
     <div id="ap-shelves" hidden></div>
   </div>
 
-  <div class="pop" id="light-pop" aria-label="Light and room" hidden tabindex="-1">
-    <div class="lights" id="lp-lights" role="group" aria-label="Lights"></div>
+  <div class="pop" id="light-pop" :aria-label="t('room.lightAndRoom')" hidden tabindex="-1">
+    <div class="lights" id="lp-lights" role="group" :aria-label="t('room.lights')"></div>
     <div id="lp-more"></div>
-    <div class="line" id="lp-page"><div id="lp-day"></div><button type="button" class="ib toggle" id="lp-dark" data-i="moon" data-n="Dark pages" aria-pressed="false"></button></div>
+    <div class="line" id="lp-page"><div id="lp-day"></div><button type="button" class="ib toggle" id="lp-dark" data-i="moon" data-n="room.darkPages" aria-pressed="false"></button></div>
     <div class="room">
-      <div class="swatches" id="lp-wall" role="radiogroup" aria-label="Wall"></div>
-      <div class="swatches s" id="lp-board" role="radiogroup" aria-label="Board"></div>
+      <div class="swatches" id="lp-wall" role="radiogroup" :aria-label="t('room.wall')"></div>
+      <div class="swatches s" id="lp-board" role="radiogroup" :aria-label="t('room.board')"></div>
     </div>
   </div>
 
-  <div class="pop" id="goto" aria-label="Go to a page" hidden tabindex="-1">
-    <div class="goto-track"><input type="range" id="goto-range" min="1" max="2" value="1" aria-label="Page"><div id="goto-flags" aria-hidden="true"></div></div>
-    <div class="goto-num"><input type="text" id="goto-num" inputmode="numeric" enterkeyhint="go" autocomplete="off" aria-label="Page"><span id="goto-of"></span></div>
-    <label class="goto-own"><span>Printed on this page</span><input type="text" id="goto-own" inputmode="numeric" enterkeyhint="done" autocomplete="off"></label>
+  <div class="pop" id="goto" :aria-label="t('reader.goToPage')" hidden tabindex="-1">
+    <div class="goto-track"><input type="range" id="goto-range" min="1" max="2" value="1" :aria-label="t('reader.page')"><div id="goto-flags" aria-hidden="true"></div></div>
+    <div class="goto-num"><input type="text" id="goto-num" inputmode="numeric" enterkeyhint="go" autocomplete="off" :aria-label="t('reader.page')"><span id="goto-of"></span></div>
+    <label class="goto-own"><span>{{ t('reader.printedOnThisPage') }}</span><input type="text" id="goto-own" inputmode="numeric" enterkeyhint="done" autocomplete="off"></label>
   </div>
 
-  <div class="pop" id="picked" role="group" aria-label="These words" hidden tabindex="-1">
-    <button type="button" class="ib" data-act="copy" data-i="copy" data-n="Copy"></button>
+  <div class="pop" id="picked" role="group" :aria-label="t('book.theseWords')" hidden tabindex="-1">
+    <button type="button" class="ib" data-act="copy" data-i="copy" data-n="common.copy"></button>
     <button type="button" class="ib" data-mark="yellow"><i class="dot"></i></button>
     <button type="button" class="ib" data-mark="pink"><i class="dot"></i></button>
-    <button type="button" class="ib" data-dye="next" data-n="Another colour" hidden><i class="dot"></i></button>
-    <button type="button" class="ib" data-dye="none" data-i="trash" data-n="Remove the highlight" hidden></button>
-    <button type="button" class="ib" data-act="find" data-i="loupe" data-n="Find in this book"></button>
+    <button type="button" class="ib" data-dye="next" data-n="book.anotherColour" hidden><i class="dot"></i></button>
+    <button type="button" class="ib" data-dye="none" data-i="trash" data-n="book.removeHighlight" hidden></button>
+    <button type="button" class="ib" data-act="find" data-i="loupe" data-n="book.findInThisBook"></button>
   </div>
 
-  <textarea id="note-in" aria-label="A note on the page" rows="1" autocapitalize="sentences" spellcheck="false" hidden></textarea>
+  <textarea id="note-in" :aria-label="t('book.noteOnPage')" rows="1" autocapitalize="sentences" spellcheck="false" hidden></textarea>
   <i id="caret" aria-hidden="true" hidden></i>
 
-  <div class="pop" id="ink-pop" aria-label="Tool" hidden tabindex="-1"></div>
+  <div class="pop" id="ink-pop" :aria-label="t('ink.tool')" hidden tabindex="-1"></div>
 
   <aside id="panel" hidden tabindex="-1">
-    <div class="panel-head"><h2 id="panel-name"></h2><div id="panel-tools"></div><button type="button" class="ib" id="panel-close" data-i="close" data-n="Close"></button></div>
+    <div class="panel-head"><h2 id="panel-name"></h2><div id="panel-tools"></div><button type="button" class="ib" id="panel-close" data-i="close" data-n="common.close"></button></div>
     <div class="panel-body" id="panel-body"></div>
   </aside>
 

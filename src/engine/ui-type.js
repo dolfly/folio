@@ -8,35 +8,36 @@ import { abandon, keepChoice, newChoice, typeset, writtenIn } from './textbook.j
 import { CURIOS, START, STEPS, STYLES, TYPES, lookFor } from './type/styles.js';
 import { $, choose, esc, fill, slider } from './ui-common.js';
 import { FACE_TILES, SKIN_TILES, tile } from './ui-pictures.js';
+import { t as tr } from '../i18n';
 
 const NAMES = {
-  novel: 'Novel',
-  essay: 'Essay',
-  modern: 'Modern',
-  classic: 'Classic',
-  critical: 'Critical',
-  antique: 'Antique',
-  press: 'Fine press',
-  roll: ['Papyrus roll', 'c. 150'],
-  eadui: ['English scribe', 'c. 1020'],
-  gutenberg: ['Gutenberg', '1455'],
-  alcala: ['Alcalá', '1514'],
-  oxford: ['Oxford', '1670'],
-  fraktur: ['Fraktur', 'c. 1900'],
-  kurrent: ['Kurrent letter', 'c. 1850'],
-  neue: ['New Typography', '1928'],
-  typescript: ['Typescript', 'c. 1950'],
-  song: ['Song print', 'c. 1100'],
-  sutra: ['Gold on indigo', 'c. 1100'],
-  shanghai: ['Shanghai', 'c. 1930'],
+  novel: 'typestyle.novel',
+  essay: 'typestyle.essay',
+  modern: 'typestyle.modern',
+  classic: 'typestyle.classic',
+  critical: 'typestyle.critical',
+  antique: 'typestyle.antique',
+  press: 'typestyle.press',
+  roll: ['typestyle.roll', 'c. 150'],
+  eadui: ['typestyle.eadui', 'c. 1020'],
+  gutenberg: ['typestyle.gutenberg', '1455'],
+  alcala: ['typestyle.alcala', '1514'],
+  oxford: ['typestyle.oxford', '1670'],
+  fraktur: ['typestyle.fraktur', 'c. 1900'],
+  kurrent: ['typestyle.kurrent', 'c. 1850'],
+  neue: ['typestyle.neue', '1928'],
+  typescript: ['typestyle.typescript', 'c. 1950'],
+  song: ['typestyle.song', 'c. 1100'],
+  sutra: ['typestyle.sutra', 'c. 1100'],
+  shanghai: ['typestyle.shanghai', 'c. 1930'],
 };
 const nameOf = (id) => [].concat(NAMES[id] || id)[0];
 const SWITCHES = [
-  ['even', 'Even right edge'],
-  ['spaced', 'Space between paragraphs'],
-  ['endnotes', 'Notes at the end'],
-  ['head', 'Title on every page'],
-  ['hyphens', 'Divide words'],
+  ['even', 'type.evenRightEdge'],
+  ['spaced', 'type.spaceBetweenParagraphs'],
+  ['endnotes', 'type.notesAtEnd'],
+  ['head', 'type.titleOnEveryPage'],
+  ['hyphens', 'type.divideWords'],
 ];
 const tidy = (c) => Object.fromEntries(Object.entries(c).filter(([k, v]) => v !== undefined && v !== START[k] && !(k === 'easy' && !v)));
 const same = (a, b) => JSON.stringify(Object.entries(tidy(a)).sort()) === JSON.stringify(Object.entries(tidy(b)).sort());
@@ -47,31 +48,31 @@ export class TypeUI {
     if (!meta || !meta.text) return;
     const { text } = meta;
     const t = (this.type = { id: meta.id, choice: { ...text.choice, style: text.style }, seen: this.type && this.type.id === meta.id ? this.type.seen : new Map(), turn: 0, sure: false });
-    const pic = (id) => `<button type="button" role="radio" data-style="${id}" aria-checked="false"><span class="pg" style="--shape:0.65"></span><small>${esc(nameOf(id))}${Array.isArray(NAMES[id]) ? `<br>${NAMES[id][1]}` : ''}</small></button>`;
+    const pic = (id) => `<button type="button" role="radio" data-style="${id}" aria-checked="false"><span class="pg" style="--shape:0.65"></span><small>${esc(tr(nameOf(id)))}${Array.isArray(NAMES[id]) ? `<br>${NAMES[id][1]}` : ''}</small></button>`;
     const suits = (text.suits || []).filter((k) => CURIOS[k] && !CURIOS[k].hidden);
     const body = this.openPanel(
       'type',
-      'Type',
+      tr('type.type'),
       `<section id="ty-steps">${[
-         ['size', 'Size', 'small', 'large'],
-         ['lead', 'Space between lines', 'tight', 'airy'],
-         ['wide', 'Margins', 'narrow', 'broad'],
+         ['size', tr('type.size'), 'small', 'large'],
+         ['lead', tr('type.spaceBetweenLines'), 'tight', 'airy'],
+         ['wide', tr('type.margins'), 'narrow', 'broad'],
        ]
          .map(([k, name, from, to]) => slider({ k, min: 0, max: STEPS[k] - 1, step: 1, value: t.choice[k] ?? START[k], name, from, to }).replace('</span>', `<i style="left:calc(13px + (100% - 26px) * ${(START[k] / (STEPS[k] - 1)).toFixed(4)})"></i></span>`))
          .join('')}</section>
        <div data-pane="now">
-         <section><div class="styles" role="radiogroup" aria-label="Style">${this.stylesFor(text).map(pic).join('')}</div></section>
-         ${suits.length ? `<section><button type="button" class="more" data-tab="then"><span>Curiosities</span>${ICON.right}</button></section>` : ''}
-         <section id="ty-faces"><div class="faces" role="radiogroup" aria-label="Typeface">${Object.keys(TYPES)
+         <section><div class="styles" role="radiogroup" aria-label="${tr('type.style')}">${this.stylesFor(text).map(pic).join('')}</div></section>
+         ${suits.length ? `<section><button type="button" class="more" data-tab="then"><span>${tr('type.curiosities')}</span>${ICON.right}</button></section>` : ''}
+         <section id="ty-faces"><div class="faces" role="radiogroup" aria-label="${tr('type.typeface')}">${Object.keys(TYPES)
            .map((k) => `<button type="button" role="radio" data-face="${k}" aria-checked="false"><i style="${tile('faces', FACE_TILES.indexOf(k), FACE_TILES.length).replace('background-image', '--m').replace('background-size', '--s').replace('background-position', '--at')}"></i><small>${esc(TYPES[k].name)}</small></button>`)
            .join('')}</div></section>
        </div>
-       ${suits.length ? `<div data-pane="then"><button type="button" class="more back" data-tab="now">${ICON.left}<span>Curiosities</span></button><section><div class="styles" role="radiogroup" aria-label="Curiosities">${suits.map(pic).join('')}</div></section></div>` : ''}
-       <section class="line" id="ty-easy" hidden><span>Easier to read</span><button type="button" class="switch" role="switch" aria-label="Easier to read"></button></section>
-       <details id="ty-more"><summary>${ICON.right}<span>Details</span></summary>${SWITCHES.map(([k, name]) => `<div class="line" data-line="${k}"><span>${name}</span><button type="button" class="switch" role="switch" data-k="${k}" aria-label="${name}"></button></div>`).join('')}</details>
-       <section class="line"><span>New books too</span><button type="button" class="switch" id="ty-new" role="switch" aria-label="Set new books like this"></button></section>
-       <div class="confirm" id="ty-sure" hidden><span>Your handwriting moves along with its lines</span><button type="button" class="btn main" data-act="yes" aria-label="Go ahead">${ICON.check}</button><button type="button" class="btn" data-act="no" aria-label="Leave it as it is">${ICON.close}</button></div>`,
-      `<button type="button" class="ib" id="ty-own" aria-label="The style as it came" title="The style as it came">${ICON.reset}</button>`,
+       ${suits.length ? `<div data-pane="then"><button type="button" class="more back" data-tab="now">${ICON.left}<span>${tr('type.curiosities')}</span></button><section><div class="styles" role="radiogroup" aria-label="${tr('type.curiosities')}">${suits.map(pic).join('')}</div></section></div>` : ''}
+       <section class="line" id="ty-easy" hidden><span>${tr('type.easierToRead')}</span><button type="button" class="switch" role="switch" aria-label="${tr('type.easierToRead')}"></button></section>
+       <details id="ty-more"><summary>${ICON.right}<span>${tr('type.details')}</span></summary>${SWITCHES.map(([k, name]) => `<div class="line" data-line="${k}"><span>${tr(name)}</span><button type="button" class="switch" role="switch" data-k="${k}" aria-label="${tr(name)}"></button></div>`).join('')}</details>
+       <section class="line"><span>${tr('type.newBooksToo')}</span><button type="button" class="switch" id="ty-new" role="switch" aria-label="${tr('type.setNewBooksLikeThis')}"></button></section>
+       <div class="confirm" id="ty-sure" hidden><span>${tr('type.handwritingMoves')}</span><button type="button" class="btn main" data-act="yes" aria-label="${tr('type.goAhead')}">${ICON.check}</button><button type="button" class="btn" data-act="no" aria-label="${tr('type.leaveAsIs')}">${ICON.close}</button></div>`,
+      `<button type="button" class="ib" id="ty-own" aria-label="${tr('type.styleAsItCame')}" title="${tr('type.styleAsItCame')}">${ICON.reset}</button>`,
     );
     this.tabs(body, CURIOS[t.choice.style] ? 'then' : 'now', () => this.typePictures());
     // (the panel's body stays when what is in it goes: listened to once)
@@ -177,7 +178,7 @@ export class TypeUI {
     } catch (err) {
       if (!t.again) {
         console.error(err);
-        this.toast('It could not be set like this', 5000);
+        this.toast(tr('type.couldNotSet'), 5000);
         t.choice = { ...meta.text.choice, style: meta.text.style };
       }
     }

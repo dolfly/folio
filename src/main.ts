@@ -4,7 +4,14 @@ import App from './App.vue';
 import router from './router';
 import { useAuthStore } from './stores/auth';
 import { watchSettings } from './api/sync-watch';
+import { initI18n } from './i18n';
 import './styles/app.css';
+
+// Resolve the UI language (explicit choice, else the browser language) before
+// anything renders, so both the Vue shell and the engine start in the right
+// locale. `folio.language` is a synced setting and flows through the existing
+// flat-settings pipeline without extra handling.
+initI18n(window.localStorage);
 
 const app = createApp(App);
 

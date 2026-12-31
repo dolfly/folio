@@ -16,6 +16,7 @@ import { coverArt, spineArt } from './stamping.js';
 import { makeLabel, makePlank, labelText, PLANK_T } from './shelfdeco.js';
 import { fromOf, leavesOf } from './leaves.js';
 import { flagsOf, shelfFlagMesh, flagScreenBox, pickBox } from './markers.js';
+import { t } from '../i18n';
 
 import { clamp, smoothDamp, smoothstep } from './anim.js';
 import * as store from './store.js';
@@ -426,14 +427,14 @@ export class Shelf {
     if (labelled && row.sections && (row.sections.length > 1 || row.editableSections)) {
       row.sections.forEach((s, i) => {
         if (!s.label) return; // a shelf's books outside any section stand first, unlabelled
-        const m = makeLabel(labelText(s.label), LABEL_H);
+        const m = makeLabel(labelText(t(s.label)), LABEL_H);
         m.userData.tab = { section: i };
         this.group.add(m);
         deco.labels.push(m);
       });
     }
     if (labelled && this.mode === 'case' && row.shelfId) {
-      const m = makeLabel(labelText(row.label) || 'Shelf', LABEL_H * 1.15, { strong: true });
+      const m = makeLabel(labelText(t(row.label)) || t('details.shelf'), LABEL_H * 1.15, { strong: true });
       m.userData.plate = { row };
       this.group.add(m);
       deco.plate = m;

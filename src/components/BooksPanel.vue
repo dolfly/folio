@@ -2,11 +2,13 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { useBooksStore } from '@/stores/books';
-import { bookMetaError, formatBytes, trimMeta } from '@/api/books';
+import { bookMetaError, formatBytes, MAX_META_LEN, trimMeta } from '@/api/books';
+import { useI18n } from '@/i18n';
 import type { Book } from '@/api/client';
 
 const auth = useAuthStore();
 const books = useBooksStore();
+const { t } = useI18n();
 
 const open = ref(false);
 const notice = ref<string | null>(null);
@@ -51,7 +53,7 @@ async function pickAndUpload(e: Event) {
   if (!file) return;
   try {
     await books.upload(file);
-    notice.value = `Uploaded “${file.name}”.`;
+    notice.value = t('books.uploaded', { name: file.name });
   } catch {
     notice.value = books.error;
   }
@@ -63,12 +65,12 @@ async function save(book: Book) {
   const author = trimMeta(d.author);
   const err = bookMetaError(title) || bookMetaError(author);
   if (err) {
-    notice.value = err;
+    notice.value = t('books.metaTooLong', { n: MAX_META_LEN });
     return;
   }
   try {
     await books.updateMeta(book.id, title, author);
-    notice.value = 'Description saved.';
+    notice.value = t('books.descriptionSaved');
   } catch {
     notice.value = books.error;
   }
@@ -91,11 +93,11 @@ async function download(book: Book) {
 }
 
 async function remove(book: Book) {
-  const label = book.title || book.filename || 'this book';
-  if (!window.confirm(`Remove “${label}” from the cloud?`)) return;
+  const label = book.title || book.filename || t('books.thisBook');
+  if (!window.confirm(t('books.removeConfirm', { label }))) return;
   try {
     await books.remove(book.id);
-    notice.value = 'Removed.';
+    notice.value = t('books.removed');
   } catch {
     notice.value = books.error;
   }
@@ -114,8 +116,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
     type="button"
     class="ib"
     id="books-btn"
-    aria-label="Books"
-    title="Cloud books"
+    :aria-label="t('books.books')"
+    :title="t('books.cloudBooks')"
     aria-haspopup="dialog"
     :aria-expanded="open"
     @click="open ? closeModal() : openModal()"
@@ -136,23 +138,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
   <Teleport to="body">
     <div v-if="open" class="books-overlay" role="presentation" @click.self="closeModal">
-      <div class="books-modal" role="dialog" aria-modal="true" aria-label="Cloud books">
-        <h2>Books</h2>
+      <div class="books-modal" role="dialog" aria-modal="true" :aria-label="t('books.cloudBooks')">
+        <h2>{{ t('books.books') }}</h2>
 
         <template v-if="!auth.isLoggedIn">
           <p class="books-hint">
-            Sign in to keep your books in the cloud — upload them here and get
-            them back on any device.
+            {{ t('books.signInHint') }}
           </p>
         </template>
 
         <template v-else>
           <p class="books-hint">
-            Uploaded books are stored in the cloud; edit their title and author,
-            or download them back to a device.
+            {{ t('books.signedInHint') }}
           </p>
           <div class="books-actions">
-            <button type="button" class="btn" :disabled="busy" @click="fileInput?.click()">Upload a book</button>
+            <button type="button" class="btn" :disabled="busy" @click="fileInput?.click()">{{ t('books.uploadABook') }}</button>
           </div>
 
           <p v-if="books.error || notice" class="books-error" role="alert">{{ books.error || notice }}</p>
@@ -161,27 +161,27 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
             <li v-for="book in books.books" :key="book.id" class="book-row">
               <div class="book-fields">
                 <label>
-                  <span>Title</span>
+                  <span>{{ t('books.title') }}</span>
                   <input v-model="draftFor(book).title" type="text" spellcheck="false" />
                 </label>
                 <label>
-                  <span>Author</span>
+                  <span>{{ t('books.author') }}</span>
                   <input v-model="draftFor(book).author" type="text" spellcheck="false" />
                 </label>
               </div>
-              <div class="book-meta">{{ book.filename || 'book' }} · {{ formatBytes(book.sizeBytes) }}</div>
+              <div class="book-meta">{{ book.filename || t('books.book') }} · {{ formatBytes(book.sizeBytes) }}</div>
               <div class="book-buttons">
-                <button type="button" class="btn" :disabled="busy" @click="save(book)">Save</button>
-                <button type="button" class="btn" :disabled="busy" @click="download(book)">Download</button>
-                <button type="button" class="btn danger" :disabled="busy" @click="remove(book)">Delete</button>
+                <button type="button" class="btn" :disabled="busy" @click="save(book)">{{ t('books.save') }}</button>
+                <button type="button" class="btn" :disabled="busy" @click="download(book)">{{ t('books.download') }}</button>
+                <button type="button" class="btn danger" :disabled="busy" @click="remove(book)">{{ t('books.delete') }}</button>
               </div>
             </li>
           </ul>
-          <p v-else class="books-empty">{{ books.loaded ? 'No books yet.' : 'Loading…' }}</p>
+          <p v-else class="books-empty">{{ books.loaded ? t('books.noBooksYet') : t('books.loading') }}</p>
         </template>
 
         <div class="books-actions close">
-          <button type="button" class="btn" @click="closeModal">Close</button>
+          <button type="button" class="btn" @click="closeModal">{{ t('common.close') }}</button>
         </div>
       </div>
     </div>
