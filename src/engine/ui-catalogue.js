@@ -2,10 +2,10 @@
 // there already is opened.
 import { ICON } from './icons.js';
 import { clearing, $, esc, field, typing } from './ui-common.js';
+import { t as tr, getLocale } from '../i18n';
 
 let C = null; // (catalogue.js, fetched when it is first wanted)
-const names = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'code' });
-const tongue = (l) => (l === 'grc' ? 'Ancient Greek' : l === 'el' ? 'Greek' : l ? names.of(l) : '');
+const tongue = (l) => (l === 'grc' ? tr('catalogue.ancientGreek') : l === 'el' ? tr('catalogue.greek') : l ? new Intl.DisplayNames([getLocale()], { type: 'language', fallback: 'code' }).of(l) : '');
 const PAGE = 60;
 
 export class CatalogueUI {
@@ -13,7 +13,7 @@ export class CatalogueUI {
     this.pop('add-menu', false);
     C ||= await import('./catalogue.js');
     const c = (this.cat ||= { words: '', lib: null, lang: null, jobs: new Map() });
-    const body = this.openPanel('catalogue', 'Catalogue', '<div class="strips"><div class="strip" data-k="lib" role="group" aria-label="Library"></div><div class="strip" data-k="lang" role="group" aria-label="Language" hidden></div></div><div class="found"></div>', field('f-cat', 'Search free libraries', c.words));
+    const body = this.openPanel('catalogue', tr('catalogue.catalogue'), `<div class="strips"><div class="strip" data-k="lib" role="group" aria-label="${tr('catalogue.library')}"></div><div class="strip" data-k="lang" role="group" aria-label="${tr('catalogue.language')}" hidden></div></div><div class="found"></div>`, field('f-cat', tr('catalogue.searchFreeLibraries'), c.words));
     const input = $('f-cat');
     c.lib = c.lang = null; // (all libraries again; the words stay, marked, so that new ones take their place)
     clearing(input);
@@ -136,7 +136,7 @@ export class CatalogueUI {
   }
 
   catNone(lost = false) {
-    return `<p class="none">${lost ? 'No connection' : 'Nothing found'}</p>`;
+    return `<p class="none">${lost ? tr('common.noConnection') : tr('common.nothingFound')}</p>`;
   }
 
   catCount(n) {
@@ -170,8 +170,8 @@ export class CatalogueUI {
   catState(row) {
     const src = C.sourceOf(row);
     const job = this.cat.jobs.get(src);
-    if (job) return `<i class="ring" style="--p:${Math.round(job.p * 100)}" role="progressbar" aria-label="Fetching it"></i>`;
-    return this.app.metas.some((m) => m.source === src) ? `<span role="img" aria-label="On the shelf">${ICON.book}</span>` : `<span role="img" aria-label="Fetch it">${ICON.fetch}</span>`;
+    if (job) return `<i class="ring" style="--p:${Math.round(job.p * 100)}" role="progressbar" aria-label="${tr('catalogue.fetchingIt')}"></i>`;
+    return this.app.metas.some((m) => m.source === src) ? `<span role="img" aria-label="${tr('catalogue.onTheShelf')}">${ICON.book}</span>` : `<span role="img" aria-label="${tr('catalogue.fetchIt')}">${ICON.fetch}</span>`;
   }
 
   /** A tap: fetch it, stop fetching it, or go to it. */
@@ -200,7 +200,15 @@ export class CatalogueUI {
     } catch (e) {
       if (e.name !== 'AbortError') {
         console.warn('catalogue', src, e);
-        this.toast(e.status === 404 ? `Not to be had: ${row.title}` : navigator.onLine === false || !e.status ? 'No connection' : `${row.title}: ${e.status}`, 4200);
+        const say =
+          e.status === 404
+            ? tr('catalogue.notToBeHad', { title: row.title })
+            : navigator.onLine === false || !e.status
+              ? tr('common.noConnection')
+              : e.status === 'cannot be read'
+                ? tr('details.cantRead', { name: row.title })
+                : tr('catalogue.titleStatus', { title: row.title, status: e.status });
+        this.toast(say, 4200);
       }
     } finally {
       jobs.delete(src);

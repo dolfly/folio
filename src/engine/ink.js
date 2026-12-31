@@ -17,20 +17,20 @@ import { notesOn } from './textmarks.js';
 
 // ------------------------------------------------------------------ inks & settings
 export const PEN_COLORS = [
-  { id: 'ink', rgb: [30, 28, 52], name: 'Blue-black' },
-  { id: 'black', rgb: [24, 23, 22], name: 'Black' },
-  { id: 'red', rgb: [172, 36, 34], name: 'Red' },
-  { id: 'blue', rgb: [28, 68, 168], name: 'Blue' },
-  { id: 'green', rgb: [26, 104, 70], name: 'Green' },
+  { id: 'ink', rgb: [30, 28, 52], name: 'colour.blueBlack' },
+  { id: 'black', rgb: [24, 23, 22], name: 'colour.black' },
+  { id: 'red', rgb: [172, 36, 34], name: 'colour.red' },
+  { id: 'blue', rgb: [28, 68, 168], name: 'colour.blue' },
+  { id: 'green', rgb: [26, 104, 70], name: 'colour.green' },
 ];
 // alpha is per colour: under multiply a pale yellow needs more ink than a pink to read the same
 export const MARKER_COLORS = [
-  { id: 'yellow', rgb: [255, 240, 130], a: 0.8, ui: '#f4e400', name: 'Yellow' },
-  { id: 'pink', rgb: [255, 150, 200], a: 0.48, ui: '#ff5fa8', name: 'Pink' },
-  { id: 'green', rgb: [176, 238, 142], a: 0.62, ui: '#5fd35a', name: 'Green' },
-  { id: 'blue', rgb: [150, 208, 255], a: 0.55, ui: '#3fa9f5', name: 'Blue' },
-  { id: 'orange', rgb: [255, 186, 104], a: 0.6, ui: '#ff9a2e', name: 'Orange' },
-  { id: 'violet', rgb: [208, 176, 255], a: 0.55, ui: '#a77bff', name: 'Violet' },
+  { id: 'yellow', rgb: [255, 240, 130], a: 0.8, ui: '#f4e400', name: 'colour.yellow' },
+  { id: 'pink', rgb: [255, 150, 200], a: 0.48, ui: '#ff5fa8', name: 'colour.pink' },
+  { id: 'green', rgb: [176, 238, 142], a: 0.62, ui: '#5fd35a', name: 'colour.green' },
+  { id: 'blue', rgb: [150, 208, 255], a: 0.55, ui: '#3fa9f5', name: 'colour.blue' },
+  { id: 'orange', rgb: [255, 186, 104], a: 0.6, ui: '#ff9a2e', name: 'colour.orange' },
+  { id: 'violet', rgb: [208, 176, 255], a: 0.55, ui: '#a77bff', name: 'colour.violet' },
 ];
 
 // legacy look of strokes saved without their own colour
@@ -47,16 +47,16 @@ export const INKS = {
  * broader. Measured against a printed page: 2H about L* 85, HB about 73, 2B about 66, 4B about 56.
  */
 export const PENCIL_GRADES = [
-  { id: '2H', rgb: [76, 78, 84], a: 0.86, w: 1.6, cov: 0.58, name: '2H, hard and pale' },
+  { id: '2H', rgb: [76, 78, 84], a: 0.86, w: 1.6, cov: 0.58, name: 'colour.hardPale' },
   { id: 'HB', rgb: [48, 48, 52], a: 0.92, w: 1.9, cov: 0.74, name: 'HB' },
   { id: '2B', rgb: [40, 40, 43], a: 0.94, w: 2.3, cov: 0.82, name: '2B' },
-  { id: '4B', rgb: [30, 30, 33], a: 0.96, w: 2.8, cov: 0.9, name: '4B, soft and dark' },
+  { id: '4B', rgb: [30, 30, 33], a: 0.96, w: 2.8, cov: 0.9, name: 'colour.softDark' },
 ];
 // graphite takes its grey from the lead; the editor's red and blue pencils are waxier and a touch lighter
 export const PENCIL_COLORS = [
-  { id: 'graphite', rgb: null, ui: '#5a5b60', name: 'Graphite' },
-  { id: 'red', rgb: [184, 50, 44], a: 0.9, name: 'Red' },
-  { id: 'blue', rgb: [44, 84, 170], a: 0.9, name: 'Blue' },
+  { id: 'graphite', rgb: null, ui: '#5a5b60', name: 'colour.graphite' },
+  { id: 'red', rgb: [184, 50, 44], a: 0.9, name: 'colour.red' },
+  { id: 'blue', rgb: [44, 84, 170], a: 0.9, name: 'colour.blue' },
 ];
 
 export const TOOL_KIND = { pen: 'pen', pencil: 'pencil', pink: 'marker', yellow: 'marker' };

@@ -1,10 +1,11 @@
 // Small things every part of the interface uses.
 import { ICON } from './icons.js';
+import { t } from '../i18n';
 
 export const $ = (id) => document.getElementById(id);
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-export const books = (n) => `${n} ${n === 1 ? 'book' : 'books'}`;
+export const books = (n) => t('common.books', { n });
 
 /** A slider's track fills up to its value. */
 export const fill = (r) => r.style.setProperty('--v', ((r.value - r.min) / (r.max - r.min || 1)).toFixed(4));
@@ -26,7 +27,7 @@ export function typing(field, enter = () => field.blur()) {
 }
 
 /** A field to search with, as it stands in a panel's head. */
-export const field = (id, name, value = '') => `<label class="find">${ICON.loupe}<input type="search" id="${id}" value="${esc(value)}" aria-label="${name}" placeholder="" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><span class="n" aria-live="polite"></span><button type="button" class="x" aria-label="Clear" title="Clear" hidden>${ICON.close}</button></label>`;
+export const field = (id, name, value = '') => `<label class="find">${ICON.loupe}<input type="search" id="${id}" value="${esc(value)}" aria-label="${name}" placeholder="" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><span class="n" aria-live="polite"></span><button type="button" class="x" aria-label="${t('common.clear')}" title="${t('common.clear')}" hidden>${ICON.close}</button></label>`;
 /** … its × empties it. */
 export function clearing(input) {
   const x = input.parentElement.querySelector('.x');

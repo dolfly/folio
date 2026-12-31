@@ -12,10 +12,12 @@ import { decodeAudio } from '@/tts/decode';
 import { resample } from '@/tts/resample';
 import { WebAudioSink } from '@/tts/sink';
 import { getCloudFallback, setCloudFallback } from '@/tts/settings';
+import { useI18n } from '@/i18n';
 import type { Highlight, PlaybackState } from '@/tts/player';
 
 const app = useAppStore();
 const auth = useAuthStore();
+const { t } = useI18n();
 
 const active = ref(false); // a read-aloud session is live
 const loading = ref(false);
@@ -93,7 +95,7 @@ function cloudAdapter(): CloudAdapter {
 async function start() {
   const id = app.currentBookId;
   if (!id) {
-    setNotice('先打开一本书。');
+    setNotice(t('readAloud.openABookFirst'));
     return;
   }
   setNotice(null);
@@ -101,12 +103,12 @@ async function start() {
   try {
     const pages = await waitForText(id);
     if (!pages) {
-      setNotice('文字还在读取中，请稍后再试。');
+      setNotice(t('readAloud.stillLoadingText'));
       return;
     }
     const text = joinPages(pages);
     if (!text) {
-      setNotice('这本书里没有可以朗读的文字。');
+      setNotice(t('readAloud.nothingToRead'));
       return;
     }
 
@@ -197,8 +199,8 @@ onBeforeUnmount(() => {
       type="button"
       class="tts-fab"
       :disabled="loading"
-      aria-label="Read aloud"
-      title="Read this book aloud"
+      :aria-label="t('readAloud.readAloud')"
+      :title="t('readAloud.readThisBookAloud')"
       @click="start"
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -209,7 +211,7 @@ onBeforeUnmount(() => {
     </button>
 
     <!-- Karaoke strip + controls while a session is live. -->
-    <section v-if="active" class="tts-strip" aria-label="Read aloud">
+    <section v-if="active" class="tts-strip" :aria-label="t('readAloud.readAloud')">
       <div class="tts-text" aria-live="off">
         <span
           v-for="(c, i) in chars"
@@ -224,22 +226,22 @@ onBeforeUnmount(() => {
           <svg v-if="playback === 'playing'" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><rect x="7" y="5" width="4" height="14" /><rect x="13" y="5" width="4" height="14" /></svg>
           <svg v-else viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
         </button>
-        <button type="button" class="ib" @click="stop" aria-label="Stop">
+        <button type="button" class="ib" @click="stop" :aria-label="t('readAloud.stop')">
           <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1.5" /></svg>
         </button>
 
         <span v-if="highlight?.source === 'cloud'" class="tts-badge" :class="{ degraded: highlight?.degraded }">
-          云端朗读{{ highlight?.degraded ? '（降级）' : '' }}
+          {{ t('readAloud.cloudSpeech') }}{{ highlight?.degraded ? t('readAloud.degraded') : '' }}
         </span>
 
         <label class="tts-toggle">
           <input type="checkbox" :checked="cloudFallback" @change="toggleCloudFallback" />
-          <span>云端兜底</span>
+          <span>{{ t('readAloud.cloudFallback') }}</span>
         </label>
       </div>
 
       <div v-if="cloudFallback" class="tts-warn">
-        已开启云端兜底：本地朗读失败时，句子会发送到服务器，内容会离开本机。
+        {{ t('readAloud.cloudFallbackWarn') }}
       </div>
     </section>
 
@@ -248,7 +250,7 @@ onBeforeUnmount(() => {
          flips, so the old in-strip notice was unreachable (DO-843 #4). -->
     <div v-if="notice" class="tts-notice" role="alert">{{ notice }}</div>
     <div v-if="progress" class="tts-progress">
-      正在下载模型 {{ Math.round((progress.done / progress.total) * 100) }}%
+      {{ t('readAloud.downloadingModel', { pct: Math.round((progress.done / progress.total) * 100) }) }}
     </div>
   </Teleport>
 </template>

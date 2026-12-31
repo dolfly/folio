@@ -17,22 +17,22 @@ import { readTo } from './leaves.js';
 import { hexToRgb } from './textures.js';
 
 export const GROUPS = [
-  { key: 'none', label: 'None', title: 'FULL LIBRARY' },
-  { key: 'author', label: 'Author', title: 'BY AUTHOR' },
-  { key: 'letter', label: 'Letter', title: 'A–Z' },
-  { key: 'status', label: 'Status', title: 'BY STATUS' },
-  { key: 'shelves', label: 'My shelves', title: 'MY SHELVES' },
+  { key: 'none', label: 'group.none', title: 'shelfHeader.fullLibrary' },
+  { key: 'author', label: 'group.author', title: 'shelfHeader.byAuthor' },
+  { key: 'letter', label: 'group.letter', title: 'shelfHeader.az' },
+  { key: 'status', label: 'group.status', title: 'shelfHeader.byStatus' },
+  { key: 'shelves', label: 'group.shelves', title: 'shelfHeader.myShelves' },
 ];
 export const ORDERS = [
-  { key: 'added', label: 'Added', short: 'ADDED' },
-  { key: 'recent', label: 'Recently read', short: 'RECENT' },
-  { key: 'title', label: 'Title', short: 'TITLE' },
-  { key: 'author', label: 'Author', short: 'AUTHOR' },
-  { key: 'colour', label: 'Colour', short: 'COLOUR' },
-  { key: 'size', label: 'Size', short: 'SIZE' },
-  { key: 'progress', label: 'Progress', short: 'PROGRESS' },
-  { key: 'marked', label: 'Most marked', short: 'MARKED' },
-  { key: 'manual', label: 'My order', short: 'MY ORDER' },
+  { key: 'added', label: 'order.added', short: 'shelfHeader.added' },
+  { key: 'recent', label: 'order.recent', short: 'shelfHeader.recent' },
+  { key: 'title', label: 'order.title', short: 'shelfHeader.title' },
+  { key: 'author', label: 'order.author', short: 'shelfHeader.author' },
+  { key: 'colour', label: 'order.colour', short: 'shelfHeader.colour' },
+  { key: 'size', label: 'order.size', short: 'shelfHeader.size' },
+  { key: 'progress', label: 'order.progress', short: 'shelfHeader.progress' },
+  { key: 'marked', label: 'order.marked', short: 'shelfHeader.marked' },
+  { key: 'manual', label: 'order.manual', short: 'shelfHeader.myOrder' },
 ];
 
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
@@ -159,7 +159,7 @@ export function reconcileShelves(shelves, metas) {
   let changed = false;
   for (const m of metas)
     if (m.shelf && !known.has(m.shelf)) {
-      shelves.push({ id: m.shelf, name: m.shelfName || 'Shelf' });
+      shelves.push({ id: m.shelf, name: m.shelfName || 'shelf.newShelf' });
       known.add(m.shelf);
       changed = true;
     }
@@ -179,7 +179,7 @@ export function layout(metas, { group = 'none', order = 'added', reverse = false
   if (group === 'shelves') {
     const rows = shelves.map((s) => shelfRow(s, metas.filter((m) => m.shelf === s.id), sort));
     const loose = metas.filter((m) => !m.shelf || !shelves.some((s) => s.id === m.shelf));
-    if (loose.length || !rows.length) rows.push({ key: 'shelf:none', shelfId: null, label: shelves.length ? 'Not on a shelf' : 'All books', metas: sort(loose) });
+    if (loose.length || !rows.length) rows.push({ key: 'shelf:none', shelfId: null, label: shelves.length ? 'shelf.onNoShelf' : 'common.allBooks', metas: sort(loose) });
     return { mode: 'case', rows };
   }
   if (group === 'none') return { mode: 'row', rows: [{ key: 'all', label: '', metas: sort(metas), sections: null }] };

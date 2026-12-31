@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useAuthStore } from '@/stores/auth';
+import { useI18n } from '@/i18n';
 
 const auth = useAuthStore();
+const { t } = useI18n();
 
 const open = ref(false);
 const username = ref('');
@@ -22,7 +24,7 @@ function closeModal() {
 
 async function signIn() {
   if (!username.value || !password.value) {
-    notice.value = 'Enter a name and a password.';
+    notice.value = t('account.enterNameAndPassword');
     return;
   }
   try {
@@ -35,11 +37,11 @@ async function signIn() {
 
 async function createAccount() {
   if (!username.value || !password.value) {
-    notice.value = 'Enter a name and a password.';
+    notice.value = t('account.enterNameAndPassword');
     return;
   }
   if (password.value.length < 8) {
-    notice.value = 'The password needs at least 8 characters.';
+    notice.value = t('account.passwordTooShort');
     return;
   }
   try {
@@ -53,9 +55,9 @@ async function createAccount() {
 async function syncNow() {
   try {
     await auth.syncNow();
-    notice.value = 'Settings are in sync.';
+    notice.value = t('account.settingsInSync');
   } catch {
-    notice.value = auth.error ?? 'Sync failed.';
+    notice.value = auth.error ?? t('account.syncFailed');
   }
 }
 
@@ -80,8 +82,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
     type="button"
     class="ib"
     id="account-btn"
-    aria-label="Account"
-    title="Account"
+    :aria-label="t('account.account')"
+    :title="t('account.account')"
     aria-haspopup="dialog"
     :aria-expanded="open"
     @click="open ? closeModal() : openModal()"
@@ -94,35 +96,34 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
   <Teleport to="body">
     <div v-if="open" class="account-overlay" role="presentation" @click.self="closeModal">
-      <div class="account-modal" role="dialog" aria-modal="true" aria-label="Account">
+      <div class="account-modal" role="dialog" aria-modal="true" :aria-label="t('account.account')">
         <template v-if="!auth.isLoggedIn">
-          <h2>Sign in</h2>
+          <h2>{{ t('account.signIn') }}</h2>
           <p class="account-hint">
-            Your bookshelf settings — theme, shelves and room — sync between this
-            app and the web when you sign in.
+            {{ t('account.syncHint') }}
           </p>
           <label class="account-field">
-            <span>Name</span>
+            <span>{{ t('account.name') }}</span>
             <input v-model="username" type="text" autocomplete="username" spellcheck="false" @keyup.enter="signIn" />
           </label>
           <label class="account-field">
-            <span>Password</span>
+            <span>{{ t('account.password') }}</span>
             <input v-model="password" type="password" autocomplete="current-password" @keyup.enter="signIn" />
           </label>
           <p v-if="auth.error || notice" class="account-error" role="alert">{{ auth.error || notice }}</p>
           <div class="account-actions">
-            <button type="button" class="btn" :disabled="busy" @click="signIn">Sign in</button>
-            <button type="button" class="btn" :disabled="busy" @click="createAccount">Create account</button>
+            <button type="button" class="btn" :disabled="busy" @click="signIn">{{ t('account.signIn') }}</button>
+            <button type="button" class="btn" :disabled="busy" @click="createAccount">{{ t('account.createAccount') }}</button>
           </div>
         </template>
 
         <template v-else>
           <h2>{{ auth.user?.username }}</h2>
-          <p class="account-hint">Signed in. Settings sync to the server as you change them.</p>
+          <p class="account-hint">{{ t('account.signedIn') }}</p>
           <p v-if="auth.error || notice" class="account-error" role="alert">{{ auth.error || notice }}</p>
           <div class="account-actions">
-            <button type="button" class="btn" :disabled="busy" @click="syncNow">Sync now</button>
-            <button type="button" class="btn" :disabled="busy" @click="signOut">Sign out</button>
+            <button type="button" class="btn" :disabled="busy" @click="syncNow">{{ t('account.syncNow') }}</button>
+            <button type="button" class="btn" :disabled="busy" @click="signOut">{{ t('account.signOut') }}</button>
           </div>
         </template>
       </div>

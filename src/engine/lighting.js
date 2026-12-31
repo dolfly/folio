@@ -10,6 +10,7 @@
 // drawn (roomlight.js; booklight.js for the open book), and keeps the settings.
 
 import * as THREE from 'three';
+import { t } from '../i18n';
 import { clamp, lerp, smoothstep } from './anim.js';
 import { makeLight } from './lights.js';
 import { DAY, roomLight } from './roomlight.js';
@@ -20,12 +21,12 @@ import { lightUniforms } from './bookmats.js';
 // ------------------------------------------------------------------ the lights on offer
 // settings: [min, max, default]. Only the candle has a timer; the rest switch on and off.
 export const LIGHTS = {
-  candle: { label: 'Candle', warmth: [1700, 2100, 1900], brightness: [0.6, 1.4, 1], liveliness: [0, 1.5, 1], side: 1, timer: true, off: 'Put it out', ended: 'The candle burned down', out: 'Candle out' },
-  oil: { label: 'Oil lamp', warmth: [1800, 2300, 2050], brightness: [0.6, 1.4, 1], liveliness: [0, 1.5, 0.6], side: 1, on: 'Light the lamp', off: 'Turn down the wick' },
-  desk: { label: "Banker's lamp", warmth: [2400, 3200, 2700], brightness: [0.45, 1.3, 1], liveliness: null, side: 1, on: 'Switch on', off: 'Switch off' },
-  fire: { label: 'Fireside', warmth: [1700, 2300, 1950], brightness: [0.5, 1.4, 1], liveliness: [0, 1.5, 1], side: -1, on: 'Light the fire', off: 'Let it die' },
-  sun: { label: 'Sunny window', time: [7, 20, 16.5], brightness: [0.5, 1.3, 1], liveliness: [0, 1.5, 0.8], side: -1, on: 'Open the curtains', off: 'Draw the curtains' },
-  rain: { label: 'Rainy window', warmth: [5600, 7500, 6500], brightness: [0.5, 1.3, 1], liveliness: [0, 1.5, 0.8], side: -1, on: 'Open the curtains', off: 'Draw the curtains' },
+  candle: { label: 'light.candle', warmth: [1700, 2100, 1900], brightness: [0.6, 1.4, 1], liveliness: [0, 1.5, 1], side: 1, timer: true, off: 'light.candlePutOut', ended: 'light.candleBurnedDown', out: 'light.candleOut' },
+  oil: { label: 'light.oil', warmth: [1800, 2300, 2050], brightness: [0.6, 1.4, 1], liveliness: [0, 1.5, 0.6], side: 1, on: 'light.lightTheLamp', off: 'light.turnDownWick' },
+  desk: { label: "light.desk", warmth: [2400, 3200, 2700], brightness: [0.45, 1.3, 1], liveliness: null, side: 1, on: 'light.switchOn', off: 'light.switchOff' },
+  fire: { label: 'light.fire', warmth: [1700, 2300, 1950], brightness: [0.5, 1.4, 1], liveliness: [0, 1.5, 1], side: -1, on: 'light.lightTheFire', off: 'light.letItDie' },
+  sun: { label: 'light.sun', time: [7, 20, 16.5], brightness: [0.5, 1.3, 1], liveliness: [0, 1.5, 0.8], side: -1, on: 'light.openCurtains', off: 'light.drawCurtains' },
+  rain: { label: 'light.rain', warmth: [5600, 7500, 6500], brightness: [0.5, 1.3, 1], liveliness: [0, 1.5, 0.8], side: -1, on: 'light.openCurtains', off: 'light.drawCurtains' },
 };
 
 const LS_KEY = 'folio.light.v1';
@@ -238,9 +239,9 @@ export class Lighting {
     if (reason === 'done') this.late = true;
     const pages = Math.max(0, this.pagesRead - this.sittingStart);
     const L = LIGHTS.candle;
-    const pp = `${pages} page${pages === 1 ? '' : 's'}`;
-    const mins = `${Math.max(1, minutes)} min`;
-    this.app.ui.toast(`${reason === 'done' ? L.ended : L.out}: ${mins}, ${pp}`, reason === 'done' ? 4200 : 3000);
+    const pp = t('common.pagesShort', { n: pages });
+    const mins = t('room.minutesShort', { n: Math.max(1, minutes) });
+    this.app.ui.toast(`${reason === 'done' ? t(L.ended) : t(L.out)}: ${mins}, ${pp}`, reason === 'done' ? 4200 : 3000);
     this.app.ui.syncLight(this);
   }
 
