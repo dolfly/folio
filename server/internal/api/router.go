@@ -13,6 +13,7 @@ import (
 	"github.com/dolfly/folio/server/internal/auth"
 	"github.com/dolfly/folio/server/internal/storage"
 	"github.com/dolfly/folio/server/internal/store"
+	"github.com/dolfly/folio/server/internal/tts"
 )
 
 // Server carries the dependencies the HTTP handlers need.
@@ -21,6 +22,8 @@ type Server struct {
 	tokens    *auth.TokenManager
 	objects   storage.ObjectStore
 	staticDir string
+	tts       *tts.Chain
+	jobs      *ttsJobManager
 }
 
 // NewServer builds a Server from the data layer, token manager, and object
@@ -35,6 +38,15 @@ func NewServer(q store.Querier, tm *auth.TokenManager, objects storage.ObjectSto
 // the desktop shell relies on, where the SPA is embedded in the shell.
 func (s *Server) WithStaticDir(dir string) *Server {
 	s.staticDir = dir
+	return s
+}
+
+// WithTTS enables the cloud TTS endpoints (/api/tts/*) with the given
+// degradation chain. Without it the endpoints answer 503, which keeps the
+// server's existing tests and a TTS-less deployment working unchanged.
+func (s *Server) WithTTS(chain *tts.Chain) *Server {
+	s.tts = chain
+	s.jobs = newTTSJobManager(chain)
 	return s
 }
 
@@ -68,6 +80,13 @@ func (s *Server) Router() *gin.Engine {
 				books.PATCH("/:id", s.updateBook)
 				books.DELETE("/:id", s.deleteBook)
 				books.GET("/:id/content", s.downloadBook)
+			}
+
+			ttsGroup := authed.Group("/tts")
+			{
+				ttsGroup.POST("/synthesize", s.synthesizeTTS)
+				ttsGroup.POST("/jobs", s.submitTTSJob)
+				ttsGroup.GET("/jobs/:id", s.getTTSJob)
 			}
 		}
 	}

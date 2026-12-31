@@ -13,6 +13,7 @@ import (
 	"github.com/dolfly/folio/server/internal/database"
 	"github.com/dolfly/folio/server/internal/storage"
 	"github.com/dolfly/folio/server/internal/store"
+	"github.com/dolfly/folio/server/internal/tts"
 )
 
 // version is stamped at build time with
@@ -61,7 +62,11 @@ func main() {
 		store.New(db),
 		auth.NewTokenManager(cfg.JWTSecret, cfg.TokenTTL),
 		objects,
-	).WithStaticDir(cfg.StaticDir)
+	).WithStaticDir(cfg.StaticDir).
+		WithTTS(tts.NewChain(
+			tts.NewVoxCPM(cfg.VoxCPMURL, cfg.VoxCPMModel, cfg.VoxCPMVoice),
+			tts.NewEdgeTTS(cfg.EdgeTTSBin, cfg.EdgeTTSVoice),
+		))
 	log.Printf("folio server %s listening on %s", version, cfg.Addr)
 	if err := server.Router().Run(cfg.Addr); err != nil {
 		log.Fatalf("serve: %v", err)

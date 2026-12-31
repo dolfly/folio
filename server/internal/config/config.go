@@ -30,6 +30,20 @@ type Config struct {
 	// links). Empty (the default) keeps the API-only behaviour used by the
 	// desktop shell, which embeds the SPA itself.
 	StaticDir string
+
+	// VoxCPMURL is the self-hosted VoxCPM TTS service origin (e.g.
+	// "http://127.0.0.1:8000"). Empty means VoxCPM is not configured, so the
+	// async tier always degrades to edge-tts.
+	VoxCPMURL string
+	// VoxCPMModel is the model name sent in the OpenAI-style speech request.
+	VoxCPMModel string
+	// VoxCPMVoice is the VoxCPM voice identifier.
+	VoxCPMVoice string
+	// EdgeTTSBin is the `edge-tts` executable (bare name resolves via PATH).
+	EdgeTTSBin string
+	// EdgeTTSVoice is the edge-tts voice name for the cloud fallback and the
+	// synchronous tier.
+	EdgeTTSVoice string
 }
 
 // Load reads configuration from the environment, falling back to defaults.
@@ -43,6 +57,12 @@ func Load() Config {
 		S3Alias:   getenv("FOLIO_S3_ALIAS", "fnnas"),
 		S3Bucket:  getenv("FOLIO_S3_BUCKET", "folio"),
 		StaticDir: os.Getenv("FOLIO_STATIC_DIR"),
+
+		VoxCPMURL:    os.Getenv("FOLIO_VOXCPM_URL"),
+		VoxCPMModel:  getenv("FOLIO_VOXCPM_MODEL", "voxcpm"),
+		VoxCPMVoice:  getenv("FOLIO_VOXCPM_VOICE", "default"),
+		EdgeTTSBin:   getenv("FOLIO_EDGE_TTS_BIN", "edge-tts"),
+		EdgeTTSVoice: getenv("FOLIO_EDGE_TTS_VOICE", "zh-CN-XiaoxiaoNeural"),
 	}
 }
 
