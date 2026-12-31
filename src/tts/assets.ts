@@ -1,17 +1,20 @@
 // The pinned model assets for the local mili engine. The wasm and glue are the
 // DO-847 release (dolfly/mili-tts v0.2.0-dolfly.1); the weights are the
 // upstream kevinzhow/mili-tts revision the release was built against
-// (Apache-2.0, redistributable). Every URL can be overridden with a VITE_MILI_*
-// variable so a deployment can self-host the ~7 MB of weights (recommended for
-// guaranteed offline availability; the reader also caches them via the Cache
-// API on first download).
+// (Apache-2.0, redistributable).
+//
+// All six assets are bundled under public/mili and served same-origin with the
+// app, so the local engine needs no cross-origin fetch (GitHub Release assets
+// do not send `Access-Control-Allow-Origin`, which blocked the engine in the
+// browser) and keeps read-aloud working offline after the first load (the
+// reader caches them via the Cache API). Every URL can still be overridden
+// with a VITE_MILI_* variable for a deployment that hosts the models
+// elsewhere.
 
 import type { MiliAssets } from './mili';
 
-const RELEASE = 'https://github.com/dolfly/mili-tts/releases/download/v0.2.0-dolfly.1';
-const WEIGHTS = 'https://huggingface.co/kevinzhow/mili-tts/resolve/71f78eee0a7c6c8b4baec279e146149ae69ad8e4';
-
 const env = import.meta.env;
+const base = import.meta.env.BASE_URL + 'mili/';
 
 /** One relaxed-SIMD instruction; valid only where the browser has relaxed SIMD. */
 const RELAXED = new Uint8Array([
@@ -31,9 +34,9 @@ export function supportsRelaxedSimd(): boolean {
 export function defaultMiliAssets(): MiliAssets {
   const variant = supportsRelaxedSimd() ? 'relaxed-simd' : 'simd128';
   return {
-    glueUrl: env.VITE_MILI_GLUE_URL ?? `${RELEASE}/mili_web_${variant}.js`,
-    wasmUrl: env.VITE_MILI_WASM_URL ?? `${RELEASE}/mili_web_${variant}_bg.wasm`,
-    yomiUrl: env.VITE_MILI_YOMI_URL ?? `${WEIGHTS}/mili-yomi-zh/mili-yomi-zh-q4_1.gguf`,
-    voiceUrl: env.VITE_MILI_VOICE_URL ?? `${WEIGHTS}/mili-tts-zh/mili-tts-zh-suqing-q8_0.gguf`,
+    glueUrl: env.VITE_MILI_GLUE_URL ?? `${base}mili_web_${variant}.js`,
+    wasmUrl: env.VITE_MILI_WASM_URL ?? `${base}mili_web_${variant}_bg.wasm`,
+    yomiUrl: env.VITE_MILI_YOMI_URL ?? `${base}mili-yomi-zh-q4_1.gguf`,
+    voiceUrl: env.VITE_MILI_VOICE_URL ?? `${base}mili-tts-zh-suqing-q8_0.gguf`,
   };
 }
