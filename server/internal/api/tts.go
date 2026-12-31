@@ -2,13 +2,15 @@ package api
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"sync"
-	"sync/atomic"
+	"time"
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
@@ -84,7 +86,8 @@ func (s *Server) submitTTSJob(c *gin.Context) {
 		writeError(c, http.StatusServiceUnavailable, "tts_unavailable", "tts is not configured")
 		return
 	}
-	if _, ok := auth.UserID(c); !ok {
+	userID, ok := auth.UserID(c)
+	if !ok {
 		writeError(c, http.StatusUnauthorized, "unauthorized", "missing or invalid token")
 		return
 	}
@@ -107,7 +110,11 @@ func (s *Server) submitTTSJob(c *gin.Context) {
 		return
 	}
 
-	job := s.jobs.submit(text, req.AllowCloudFallback)
+	job, err := s.jobs.submit(userID, text, req.AllowCloudFallback)
+	if err != nil {
+		writeError(c, http.StatusInternalServerError, "tts_failed", "could not create tts job")
+		return
+	}
 	c.JSON(http.StatusAccepted, gin.H{"job": jobView(job)})
 }
 
@@ -120,12 +127,15 @@ func (s *Server) getTTSJob(c *gin.Context) {
 		writeError(c, http.StatusServiceUnavailable, "tts_unavailable", "tts is not configured")
 		return
 	}
-	if _, ok := auth.UserID(c); !ok {
+	userID, ok := auth.UserID(c)
+	if !ok {
 		writeError(c, http.StatusUnauthorized, "unauthorized", "missing or invalid token")
 		return
 	}
 
-	job := s.jobs.get(c.Param("id"))
+	// get() returns nil for a missing job *and* for another user's job, so
+	// the two cases are indistinguishable — no job existence leaks (DO-843).
+	job := s.jobs.get(userID, c.Param("id"))
 	if job == nil {
 		writeError(c, http.StatusNotFound, "not_found", "tts job not found")
 		return
@@ -175,6 +185,8 @@ type ttsSentence struct {
 type ttsJob struct {
 	mu        sync.Mutex
 	id        string
+	userID    int64
+	createdAt time.Time
 	status    string
 	degraded  bool
 	errCode   string
@@ -203,28 +215,66 @@ func jobView(j *ttsJob) ttsJobView {
 type ttsJobManager struct {
 	chain *tts.Chain
 	mu    sync.Mutex
-	seq   atomic.Int64
 	jobs  map[string]*ttsJob
 }
+
+// ttsJobTTL bounds how long a finished (or abandoned) job stays readable. Jobs
+// are evicted lazily on submit/get; the audio is transient by design.
+const ttsJobTTL = time.Hour
 
 func newTTSJobManager(chain *tts.Chain) *ttsJobManager {
 	return &ttsJobManager{chain: chain, jobs: map[string]*ttsJob{}}
 }
 
-func (m *ttsJobManager) submit(text string, allowFallback bool) *ttsJob {
-	job := &ttsJob{id: fmt.Sprintf("tts-%d", m.seq.Add(1)), status: "pending"}
+// newJobID returns a cryptographically random job id so a job cannot be
+// enumerated by guessing the next sequential number.
+func newJobID() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+func (m *ttsJobManager) submit(userID int64, text string, allowFallback bool) (*ttsJob, error) {
+	id, err := newJobID()
+	if err != nil {
+		return nil, err
+	}
+	job := &ttsJob{id: id, userID: userID, createdAt: time.Now(), status: "pending"}
 	m.mu.Lock()
-	m.jobs[job.id] = job
+	m.evictExpiredLocked()
+	m.jobs[id] = job
 	m.mu.Unlock()
 
 	go m.run(job, text, allowFallback)
+	return job, nil
+}
+
+// get returns the job with the given id when it belongs to userID and has not
+// expired; nil otherwise (missing, foreign, or expired are all nil so the
+// caller answers the same 404 and leaks nothing).
+func (m *ttsJobManager) get(userID int64, id string) *ttsJob {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	job := m.jobs[id]
+	if job == nil || job.userID != userID {
+		return nil
+	}
+	if time.Since(job.createdAt) > ttsJobTTL {
+		delete(m.jobs, id)
+		return nil
+	}
 	return job
 }
 
-func (m *ttsJobManager) get(id string) *ttsJob {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.jobs[id]
+func (m *ttsJobManager) evictExpiredLocked() {
+	now := time.Now()
+	for id, job := range m.jobs {
+		if now.Sub(job.createdAt) > ttsJobTTL {
+			delete(m.jobs, id)
+		}
+	}
 }
 
 // run synthesises every sentence of text and records the result on the job.

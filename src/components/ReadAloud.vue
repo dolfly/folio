@@ -47,13 +47,21 @@ function setNotice(msg: string | null) {
 
 async function ensureMili(): Promise<LoadedMili> {
   if (mili) return mili;
-  miliPromise ??= loadMili({
+  const pending = (miliPromise ??= loadMili({
     assets: defaultMiliAssets(),
     onProgress: (done, total) => {
       progress.value = total ? { done, total } : null;
     },
-  });
-  mili = await miliPromise;
+  }));
+  try {
+    mili = await pending;
+  } catch (err) {
+    // Drop the cached rejection so a later tap retries instead of failing
+    // instantly, and clear any stale progress indicator (DO-843 #4).
+    miliPromise = null;
+    progress.value = null;
+    throw err;
+  }
   progress.value = null;
   return mili;
 }
@@ -233,12 +241,15 @@ onBeforeUnmount(() => {
       <div v-if="cloudFallback" class="tts-warn">
         已开启云端兜底：本地朗读失败时，句子会发送到服务器，内容会离开本机。
       </div>
-
-      <div v-if="notice" class="tts-notice" role="alert">{{ notice }}</div>
-      <div v-if="progress" class="tts-progress">
-        正在下载模型 {{ Math.round((progress.done / progress.total) * 100) }}%
-      </div>
     </section>
+
+    <!-- Load progress and failures surface here regardless of whether a
+         playback strip is up: a failed engine load happens before `active`
+         flips, so the old in-strip notice was unreachable (DO-843 #4). -->
+    <div v-if="notice" class="tts-notice" role="alert">{{ notice }}</div>
+    <div v-if="progress" class="tts-progress">
+      正在下载模型 {{ Math.round((progress.done / progress.total) * 100) }}%
+    </div>
   </Teleport>
 </template>
 
@@ -339,9 +350,18 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .tts-notice {
-  margin-top: 8px;
+  position: fixed;
+  left: 50%;
+  bottom: 132px;
+  transform: translateX(-50%);
+  z-index: 36;
+  max-width: min(680px, calc(100vw - 32px));
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
   color: #b33;
   font-size: 0.85rem;
+  box-shadow: var(--lift);
 }
 .tts-warn {
   margin-top: 8px;
@@ -349,8 +369,17 @@ onBeforeUnmount(() => {
   color: color-mix(in srgb, #b33 82%, var(--fg));
 }
 .tts-progress {
-  margin-top: 8px;
+  position: fixed;
+  left: 50%;
+  bottom: 132px;
+  transform: translateX(-50%);
+  z-index: 36;
+  max-width: min(680px, calc(100vw - 32px));
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
   font-size: 0.85rem;
-  opacity: 0.75;
+  opacity: 0.9;
+  box-shadow: var(--lift);
 }
 </style>

@@ -113,7 +113,11 @@ export function rested(audio: Float32Array, seconds: number, sampleRate: number,
     for (let i = at; i < end; i++) sum += audio[i] * audio[i];
     if (Math.min(1, Math.sqrt(sum / (end - at)) * 4) > 0.04) last = end - 1;
   }
-  const frames = Math.ceil(((last + 1) * size + seconds * sampleRate - audio.length) / hop);
+  // `last` is the absolute sample index of the last audible sample, so the
+  // audible span is `last + 1` samples. Multiplying it by `size` again (as an
+  // earlier version did) made the silence hundreds of seconds long whenever
+  // mili.read() split a >60-char sentence — DO-843 rd_verify #6.
+  const frames = Math.ceil(((last + 1) + seconds * sampleRate - audio.length) / hop);
   if (frames <= 0) return audio;
   const out = new Float32Array(audio.length + frames * hop);
   out.set(audio);
