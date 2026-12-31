@@ -4,6 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Folio</title>
+<script>
+  // Set the document language before the SPA mounts so the pre-hydration
+  // frame, title and any assistive tech see the right locale. Mirrors
+  // src/i18n/index.ts: an explicit folio.language wins, else zh* → zh-CN.
+  (function () {
+    try {
+      var saved = localStorage.getItem('folio.language');
+      var lang = saved === 'zh-CN' || saved === 'en-US'
+        ? saved
+        : (navigator.language || '').toLowerCase().indexOf('zh') === 0 ? 'zh-CN' : 'en-US';
+      document.documentElement.lang = lang;
+    } catch (e) { /* localStorage may be unavailable; the app boot re-applies it */ }
+  })();
+</script>
 <meta name="description" content="A personal library for PDF, EPUB and text: a 3D bookshelf and reader with highlighter, pen and pencil, fully offline.">
 <meta name="theme-color" content="#e6e3db">
 <meta name="apple-mobile-web-app-capable" content="yes">

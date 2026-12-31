@@ -19,6 +19,7 @@ import { InkLayer } from './ink.js';
 import { openBookPdf, renderQueue, readOutline } from './pdfdoc.js';
 import * as pagestore from './pagestore.js';
 import { canvasTexture, standInPage } from './textures.js';
+import { t } from '../i18n';
 import * as store from './store.js';
 import { DEG, _N, _P, _T, _U, _e, _m, _q, _v, _w } from './reader-common.js';
 import { ReaderFit } from './reader-fit.js';
@@ -218,7 +219,7 @@ export class Reader {
     app.shelf.openGapWidth = this.computeGapWidth();
 
     this.ink = new InkLayer(this.meta.id, d.Wp / d.Hp, (page) => this.onInkChanged(page), () => app.invalidate());
-    this.ink.onLost = () => app.ui.toast('No room left: your last marks could not be saved', 6000);
+    this.ink.onLost = () => app.ui.toast(t('messages.noRoomLeft'), 6000);
     this.ink.load().then(() => this.refreshAllLeafTextures());
     this.placeLightFrame();
     this.measureView();
@@ -232,7 +233,7 @@ export class Reader {
     });
     Promise.all([store.getFile(this.meta.id), known])
       .then(([blob]) => {
-        if (!blob) throw new Error('The PDF file for this book is missing.');
+        if (!blob) throw new Error(t('messages.pdfMissing'));
         return Promise.all([blob.arrayBuffer().then((buf) => openBookPdf(buf, this.meta)), Painter.hire(blob, this.meta)]);
       })
       .then(([doc, painter]) => {
@@ -258,7 +259,7 @@ export class Reader {
       })
       .catch((err) => {
         console.error(err);
-        app.ui.toast(err.message || 'Could not open this PDF.');
+        app.ui.toast(err.message || t('messages.couldNotOpenPdf'));
       });
 
     this.meta.openedAt = Date.now();
@@ -1002,7 +1003,7 @@ export class Reader {
         this.finger = null;
         this.jumpLanded = null;
         this.syncFinger();
-        this.app.ui.toast('Reading on from here', 1800);
+        this.app.ui.toast(t('reader.readingOnFromHere'), 1800);
       }
     }
     this.side = this.sideOf(this.s, this.side);

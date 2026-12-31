@@ -6,6 +6,7 @@ import { ICON, setIcon, nameIt } from './icons.js';
 import { clamp } from './anim.js';
 import { pageOf } from './leaves.js';
 import { $, esc, fill, typing } from './ui-common.js';
+import { t, tf, onLocaleChange } from '../i18n';
 import { RoomUI } from './ui-room.js';
 import { ShelfUI } from './ui-shelf.js';
 import { InkUI } from './ui-ink.js';
@@ -25,7 +26,9 @@ export class UI {
     this.panelBody = $('panel-body');
     this.panelMode = null;
     this.popped = null; // the popover that is open: { id, by }
-    for (const el of document.querySelectorAll('[data-i]')) setIcon(el, el.dataset.i, el.dataset.n);
+    for (const el of document.querySelectorAll('[data-i]')) setIcon(el, el.dataset.i, el.dataset.n ? tf(el.dataset.n) : null);
+    this.applyI18n();
+    this.i18nOff = onLocaleChange(() => this.applyI18n());
     this.bind();
     this.initShelf();
     this.initRoom();
@@ -129,6 +132,20 @@ export class UI {
     return this.body.dataset.mode === 'reading';
   }
 
+  /** Apply the current locale to the static chrome, and re-render an open panel so nothing is left half-translated. */
+  applyI18n() {
+    for (const el of document.querySelectorAll('[data-i]')) if (el.dataset.n) nameIt(el, tf(el.dataset.n));
+    for (const el of document.querySelectorAll('[data-i18n]')) nameIt(el, tf(el.dataset.i18n));
+    for (const el of document.querySelectorAll('[data-i18n-text]')) el.textContent = tf(el.dataset.i18nText);
+    this.syncName && this.syncName();
+    if (this.app && this.app.arrangeLabel && this.setSortLabel) this.setSortLabel(this.app.arrangeLabel());
+    this.syncRoom && this.syncRoom();
+    if (this.tools && this.inkTools) this.inkTools();
+    this.syncArrangeLabels && this.syncArrangeLabels();
+    this.closePopovers();
+    this.panelRebuild && this.panelRebuild();
+  }
+
   // ------------------------------------------------------------------ what opens from a button
   /** Open or close a popover beside the button it belongs to; opening one closes the others. */
   pop(id, force, by = POPS[id]) {
@@ -198,8 +215,8 @@ export class UI {
     $('bar-name').hidden = !name;
     this.syncFinder();
     $('type-btn').hidden = !(m && m.text);
-    nameIt($('now-btn'), this.reading ? 'Contents and notes' : 'All books');
-    nameIt($('find-btn'), this.reading ? 'Search in this book' : 'Search your books');
+    nameIt($('now-btn'), this.reading ? t('reader.contentsAndNotes') : t('common.allBooks'));
+    nameIt($('find-btn'), this.reading ? t('reader.searchInThisBook') : t('reader.searchYourBooks'));
   }
 
   setCount(n) {
@@ -299,7 +316,7 @@ export class UI {
     b.hidden = page == null;
     if (page == null) return;
     b.innerHTML = `${ICON.open}<span>${page}</span>`;
-    nameIt(b, `Back to page ${page}, where you were reading`);
+    nameIt(b, t('reader.backToPage', { page }));
   }
 
   setMagnifier(on) {
@@ -336,7 +353,7 @@ export class UI {
   showFlagTip(flag, go) {
     const t = $('flag-tip');
     t.innerHTML = `${flag.name ? `${esc(flag.name)}<span class="n">${esc(flag.label)}</span>` : esc(flag.label)}${ICON.right}`;
-    nameIt(t, `Go to page ${flag.label}`);
+    nameIt(t, t('reader.goToPageNumber', { page: flag.label }));
     this.flagTipGo = go;
     t.hidden = false;
     t.classList.remove('on');
@@ -382,7 +399,7 @@ export class UI {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'btn';
-    b.textContent = 'Save';
+    b.textContent = t('common.save');
     t.append(b);
     t.classList.add('offer');
     return new Promise((done) => {
@@ -406,7 +423,7 @@ export class UI {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'btn';
-    setIcon(b, 'undo', 'Bring back');
+    setIcon(b, 'undo', t('common.bringBack'));
     t.append(b);
     t.classList.add('offer');
     this.taken = (yes) => {
@@ -424,7 +441,7 @@ export class UI {
 
   nudge(which) {
     const { meta } = this.app.reader;
-    this.toast((which === 'end') !== !!(meta && meta.rtl) ? 'The end' : 'Front cover', 1400);
+    this.toast((which === 'end') !== !!(meta && meta.rtl) ? t('common.theEnd') : t('common.frontCover'), 1400);
   }
 }
 

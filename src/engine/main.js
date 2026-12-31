@@ -11,6 +11,7 @@ import { Titles } from './titles.js';
 import { edgesPicture } from './bookmats.js';
 import { defaultBinding, loadBindings, setDefaultBinding } from './binding.js';
 import { ICON } from './icons.js';
+import { t } from '../i18n';
 import { restyleBookMaterials } from './book3d.js';
 import { UI } from './ui.js';
 import { Loupe } from './loupe.js';
@@ -469,7 +470,7 @@ class App {
   arrangeLabel() {
     const g = GROUPS.find((x) => x.key === this.group) || GROUPS[0];
     const o = ORDERS.find((x) => x.key === this.sort) || ORDERS[0];
-    return `${g.title} · ${o.short}${this.reverse ? ' ↓' : ''}`;
+    return `${t(g.title)} · ${t(o.short)}${this.reverse ? ' ↓' : ''}`;
   }
 
   /** Change how the books stand: { group, order, reverse, plank }. The books glide to their new places. */
@@ -1016,7 +1017,7 @@ class App {
   async putAside(metas) {
     for (const m of metas) m.gone = Date.now();
     await store.putBooks(metas);
-    this.ui.undoable(`${ICON.trash}${metas.length > 1 ? `<b>${metas.length}</b>` : ''}`, `Removed: ${metas.length === 1 ? metas[0].title : metas.length}`, () => this.unbin(metas));
+    this.ui.undoable(`${ICON.trash}${metas.length > 1 ? `<b>${metas.length}</b>` : ''}`, t('messages.removed', { name: metas.length === 1 ? metas[0].title : metas.length }), () => this.unbin(metas));
   }
 
   /** Out of the bin again. */
@@ -1048,12 +1049,12 @@ class App {
 
   async exportBook(meta) {
     try {
-      this.ui.toast('Exporting…', 6000);
+      this.ui.toast(t('messages.exporting'), 6000);
       const { blob, name, count } = await exportAnnotated(meta);
-      if (await this.giveFile(new File([blob], name, { type: 'application/pdf' }), meta.title)) this.ui.toast(count ? `Exported with ${count} mark${count === 1 ? '' : 's'}` : 'Exported');
+      if (await this.giveFile(new File([blob], name, { type: 'application/pdf' }), meta.title)) this.ui.toast(count ? t('messages.exportedWith', { count }) : t('messages.exported'));
     } catch (err) {
       console.error(err);
-      this.ui.toast('Export failed: ' + (err.message || err));
+      this.ui.toast(t('messages.exportFailed', { detail: err.message || err }));
     }
   }
 
@@ -1086,12 +1087,12 @@ class App {
     this.backing = true;
     try {
       this.saveNow();
-      const file = await makeBackup(this.metas, (i, n, title) => this.ui.toast(title || 'Backup', 60000, (i + 0.5) / n));
+      const file = await makeBackup(this.metas, (i, n, title) => this.ui.toast(title || t('messages.backup'), 60000, (i + 0.5) / n));
       this.ui.hideToast();
-      if (await this.giveFile(file, 'Folio')) this.ui.toast(`${this.metas.length} ${this.metas.length === 1 ? 'book' : 'books'} saved`, 3000);
+      if (await this.giveFile(file, 'Folio')) this.ui.toast(t('messages.booksSaved', { n: this.metas.length }), 3000);
     } catch (err) {
       console.error('backup', err);
-      this.ui.toast('The backup failed: ' + (err.message || err), 7000);
+      this.ui.toast(t('messages.backupFailed', { detail: err.message || err }), 7000);
     } finally {
       this.backing = false;
     }
@@ -1101,7 +1102,7 @@ class App {
   bringBack(file) {
     return this.queueImport(1, async () => {
       const back = await openBackup(file);
-      if (!back) return this.ui.toast('That is not a Folio backup', 5000);
+      if (!back) return this.ui.toast(t('messages.notAFolioBackup'), 5000);
       this.saveNow();
       const res = await restoreBackup(back, this.metas, (i, n, title) => this.ui.toast(title, 60000, (i + 0.5) / n));
       if (res.settings) {
@@ -1109,9 +1110,9 @@ class App {
         return;
       }
       this.shelves = loadShelves();
-      const parts = [`${res.added.length} added`];
-      if (res.joined) parts.push(`${res.joined} already here`);
-      if (res.lost.length) parts.push(`missing: ${res.lost.slice(0, 2).join(', ')}${res.lost.length > 2 ? ` and ${res.lost.length - 2} more` : ''}`);
+      const parts = [t('messages.addedN', { n: res.added.length })];
+      if (res.joined) parts.push(t('messages.alreadyHere', { n: res.joined }));
+      if (res.lost.length) parts.push(t('messages.missingList', { list: `${res.lost.slice(0, 2).join(', ')}${res.lost.length > 2 ? ` ${t('messages.andMore', { n: res.lost.length - 2 })}` : ''}` }));
       this.ui.toast(parts.join(', '), res.lost.length ? 9000 : 3000);
       if (this.reader.isOpen) {
         this.metas = await store.listBooks().then((all) => all.map((m) => this.metas.find((x) => x.id === m.id) || m)); // (the open book stays the same object)
@@ -1146,13 +1147,13 @@ class App {
   async takeFolder(files, pathOf) {
     let groups = folderShelves(files, pathOf);
     if (!groups.length) {
-      this.ui.toast('No books in that folder', 2600);
+      this.ui.toast(t('messages.noBooksInFolder'), 2600);
       return;
     }
     // without folder paths (an older iPad) the files still make one new shelf; loose files dropped beside
     // folders are added the ordinary way
     const loose = groups.find((g) => !g.name);
-    if (loose && groups.length === 1) loose.name = 'New shelf';
+    if (loose && groups.length === 1) loose.name = t('shelf.newShelf');
     else if (loose) groups = groups.filter((g) => g !== loose);
     const total = groups.reduce((n, g) => n + g.files.length, 0);
     const reading = this.reader.isOpen;
@@ -1166,7 +1167,7 @@ class App {
         this.ui.setSortLabel(this.arrangeLabel());
       }
       for (const g of groups) {
-        const name = g.name.trim().slice(0, 40) || 'New shelf';
+        const name = g.name.trim().slice(0, 40) || t('shelf.newShelf');
         let s = this.shelves.find((x) => x.name.toLowerCase() === name.toLowerCase());
         if (!s) {
           s = { id: newShelfId(), name };
@@ -1218,8 +1219,8 @@ class App {
       if (report.added || report.moved) {
         const n = report.added + report.moved;
         const secs = new Set(this.metas.filter((m) => report.shelves.some((x) => x.id === m.shelf) && m.section).map((m) => m.shelf + '|' + m.section)).size;
-        said.push(`${n} added to ${shelfNames}${secs ? ` in ${secs} section${secs === 1 ? '' : 's'}` : ''}`);
-      } else said.push(`Nothing new for ${shelfNames}`);
+        said.push(t('messages.addedToShelf', { n, shelves: shelfNames }) + (secs ? t('messages.inSections', { n: secs }) : ''));
+      } else said.push(t('messages.nothingNewFor', { shelves: shelfNames }));
       this.importDone({ skipped: report.skipped, failed: report.failed, said }, 4200);
       clearTimeout(this.importT);
       this.importT = 0;
@@ -1253,20 +1254,20 @@ class App {
 
   /** What a finished import has to say; while more waits, it is kept for the end. `said`: about a folder's shelves. */
   importDone({ added = 0, skipped = 0, failed = [], said = [] }, ms) {
-    const t = (this.imported ||= { added: 0, skipped: 0, failed: [], said: [] });
-    t.added += added;
-    t.skipped += skipped;
-    t.failed.push(...failed);
-    t.said.push(...said);
+    const acc = (this.imported ||= { added: 0, skipped: 0, failed: [], said: [] });
+    acc.added += added;
+    acc.skipped += skipped;
+    acc.failed.push(...failed);
+    acc.said.push(...said);
     if (this.importing > 1) return;
     this.imported = null;
-    const parts = t.said;
-    if (t.added) parts.push(`${t.added} added`);
-    if (t.skipped) parts.push(`${t.skipped} already here`);
-    const n = t.failed.length;
+    const parts = acc.said;
+    if (acc.added) parts.push(t('messages.addedN', { n: acc.added }));
+    if (acc.skipped) parts.push(t('messages.alreadyHere', { n: acc.skipped }));
+    const n = acc.failed.length;
     const short = (f) => (f.length > 30 ? `${f.slice(0, 27)}…` : f);
-    if (n) parts.push(`can’t read ${t.failed.slice(0, 8).map(short).join(', ')}${n > 8 ? ` and ${n - 8} more` : ''}`);
-    const msg = parts.join(', ') || 'Nothing new';
+    if (n) parts.push(t('messages.cantReadList', { list: `${acc.failed.slice(0, 8).map(short).join(', ')}${n > 8 ? ` ${t('messages.andMore', { n: n - 8 })}` : ''}` }));
+    const msg = parts.join(', ') || t('messages.nothingNew');
     this.ui.toast(msg[0].toUpperCase() + msg.slice(1), n ? 9000 : ms);
   }
 
@@ -1275,11 +1276,11 @@ class App {
    * are still to be done.
    */
   queueImport(count, job) {
-    if (this.importing) this.ui.toast(`${count} more to come`, 1600);
+    if (this.importing) this.ui.toast(t('messages.moreToCome', { count }), 1600);
     this.importing = (this.importing || 0) + 1;
     this.imports = (this.imports || Promise.resolve()).then(job).catch((err) => {
       console.error('import', err);
-      this.ui.toast('Import failed: ' + (err.message || err), 6000);
+      this.ui.toast(t('messages.importFailed', { detail: err.message || err }), 6000);
     }).finally(() => this.importing--);
     return this.imports;
   }
@@ -1851,7 +1852,7 @@ export function boot() {
     .then(() => app)
     .catch((err) => {
       console.error(err);
-      document.body.insertAdjacentHTML('beforeend', `<p style="position:fixed;left:16px;bottom:60px;font:12px monospace">Could not start: ${String(err.message || err)}</p>`);
+      document.body.insertAdjacentHTML('beforeend', `<p style="position:fixed;left:16px;bottom:60px;font:12px monospace">${t('messages.couldNotStart', { detail: String(err.message || err) })}</p>`);
       throw err;
     });
 }

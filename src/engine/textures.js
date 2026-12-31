@@ -12,22 +12,22 @@ export const FONTS = {
 
 // Binding cloths, sampled from the kinds of colours seen on the reference shelf.
 export const CLOTH_NAMES = {
-  '#7c1d25': 'Morocco red',
-  '#b23a2e': 'Vermilion',
-  '#571f30': 'Burgundy',
-  '#4a3560': 'Aubergine',
-  '#1d2f52': 'Navy',
-  '#2d5a8a': 'Cobalt',
-  '#567a8c': 'Slate blue',
-  '#1f4a3d': 'Bottle green',
-  '#5f6b3a': 'Moss',
-  '#93a08c': 'Sage',
-  '#c79b3b': 'Ochre',
-  '#b68a5c': 'Tan',
-  '#6a4530': 'Chestnut',
-  '#d8cfbc': 'Linen',
-  '#8b8780': 'Grey',
-  '#29292c': 'Black',
+  '#7c1d25': 'cloth.moroccoRed',
+  '#b23a2e': 'cloth.vermilion',
+  '#571f30': 'cloth.burgundy',
+  '#4a3560': 'cloth.aubergine',
+  '#1d2f52': 'cloth.navy',
+  '#2d5a8a': 'cloth.cobalt',
+  '#567a8c': 'cloth.slateBlue',
+  '#1f4a3d': 'cloth.bottleGreen',
+  '#5f6b3a': 'cloth.moss',
+  '#93a08c': 'cloth.sage',
+  '#c79b3b': 'cloth.ochre',
+  '#b68a5c': 'cloth.tan',
+  '#6a4530': 'cloth.chestnut',
+  '#d8cfbc': 'cloth.linen',
+  '#8b8780': 'cloth.grey',
+  '#29292c': 'cloth.black',
 };
 export const CLOTHS = Object.keys(CLOTH_NAMES);
 

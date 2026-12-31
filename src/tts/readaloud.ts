@@ -13,6 +13,7 @@ import { preprocessForMili, type PreprocessResult } from './preprocess';
 import { splitSentences } from './split';
 import { Player, type Sink } from './player';
 import type { MiliSentence } from './mili';
+import { tf } from '../i18n';
 
 export interface PlannedSentence {
   text: string;
@@ -183,10 +184,10 @@ export class ReadAloud {
     // and "ending" a book that never made a sound (DO-849 B2).
     this.fail(new Error(
       !this.opts.local
-        ? '没有可用的朗读引擎'
+        ? tf('readAloud.noEngine')
         : this.opts.cloud
-          ? '本地朗读引擎失败，可开启「云端兜底」后重试'
-          : '本地朗读引擎失败，且未配置云端兜底',
+          ? tf('readAloud.localFailedCloudAvailable')
+          : tf('readAloud.localFailedNoCloud'),
     ));
   }
 

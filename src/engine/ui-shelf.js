@@ -2,6 +2,7 @@
 import { ICON, nameIt } from './icons.js';
 import { GROUPS, ORDERS } from './arrange.js';
 import { $, choose, esc, typing } from './ui-common.js';
+import { t } from '../i18n';
 
 export class ShelfUI {
   initShelf() {
@@ -17,10 +18,7 @@ export class ShelfUI {
     $('empty-folder').addEventListener('click', folder);
 
     $('sort-btn').addEventListener('click', () => this.toggleArrangePop());
-    const menu = (box, list, attr) =>
-      box.insertAdjacentHTML('beforeend', list.map((o) => `<button type="button" role="radio" data-${attr}="${o.key}">${ICON.check}<span>${esc(o.label)}</span></button>`).join(''));
-    menu($('ap-group'), GROUPS, 'group');
-    menu($('ap-order'), ORDERS, 'order');
+    this.syncArrangeLabels();
     $('ap-group').addEventListener('click', (e) => {
       const b = e.target.closest('[data-group]');
       if (!b) return;
@@ -36,12 +34,22 @@ export class ShelfUI {
     });
   }
 
+  /** Rebuild the arrange popover's group/order buttons in the current locale. */
+  syncArrangeLabels() {
+    const menu = (box, list, attr) => {
+      for (const b of box.querySelectorAll(`[data-${attr}]`)) b.remove();
+      box.insertAdjacentHTML('beforeend', list.map((o) => `<button type="button" role="radio" data-${attr}="${o.key}">${ICON.check}<span>${esc(t(o.label))}</span></button>`).join(''));
+    };
+    menu($('ap-group'), GROUPS, 'group');
+    menu($('ap-order'), ORDERS, 'order');
+  }
+
   toggleAddMenu(force) {
     if (this.pop('add-menu', force)) this.placePop();
   }
 
   setSortLabel(label) {
-    nameIt($('sort-btn'), `Arrange the shelf: ${label.toLowerCase()}`);
+    nameIt($('sort-btn'), t('arrange.arrangeShelfLabel', { label }));
   }
 
   toggleArrangePop(force) {
@@ -57,7 +65,7 @@ export class ShelfUI {
     for (const b of $('ap-order').querySelectorAll('[data-order]')) {
       const on = b.dataset.order === app.sort;
       b.querySelector('svg').outerHTML = on && app.sort !== 'manual' ? ICON[app.reverse ? 'up' : 'down'] : ICON.check;
-      nameIt(b, on && app.sort !== 'manual' ? `${b.textContent}${app.reverse ? ', reversed' : ''}: tap to turn round` : b.textContent);
+      nameIt(b, on && app.sort !== 'manual' ? t('arrange.reversedTap', { label: b.textContent }) : b.textContent);
     }
     const box = $('ap-shelves');
     box.hidden = app.group !== 'shelves';
@@ -65,9 +73,9 @@ export class ShelfUI {
       box.innerHTML = `<ul class="rows" style="margin:0">${app.shelves
         .map(
           (s, i) => `<li class="line" style="gap:0"><button type="button" data-shelf="${esc(s.id)}"><span>${esc(s.name)}</span><span class="n">${app.metas.filter((m) => m.shelf === s.id).length}</span></button>
-            <button type="button" class="ib" style="width:42px" data-up="${esc(s.id)}" aria-label="${esc(s.name)}: up"${i ? '' : ' disabled'}>${ICON.up}</button><button type="button" class="ib" style="width:42px" data-down="${esc(s.id)}" aria-label="${esc(s.name)}: down"${i < app.shelves.length - 1 ? '' : ' disabled'}>${ICON.down}</button></li>`,
+            <button type="button" class="ib" style="width:42px" data-up="${esc(s.id)}" aria-label="${esc(s.name)}: ${t('shelf.up')}"${i ? '' : ' disabled'}>${ICON.up}</button><button type="button" class="ib" style="width:42px" data-down="${esc(s.id)}" aria-label="${esc(s.name)}: ${t('shelf.down')}"${i < app.shelves.length - 1 ? '' : ' disabled'}>${ICON.down}</button></li>`,
         )
-        .join('')}</ul><div class="card with"><input id="ap-new-shelf" placeholder="New shelf" aria-label="Name of a new shelf" autocomplete="off" enterkeyhint="done"><button type="button" class="ib" data-add aria-label="Make the shelf">${ICON.plus}</button></div>`;
+        .join('')}</ul><div class="card with"><input id="ap-new-shelf" placeholder="${t('shelf.newShelf')}" aria-label="${t('shelf.nameOfNewShelf')}" autocomplete="off" enterkeyhint="done"><button type="button" class="ib" data-add aria-label="${t('shelf.makeTheShelf')}">${ICON.plus}</button></div>`;
       const add = () => {
         const f = $('ap-new-shelf');
         const name = f.value.trim();
