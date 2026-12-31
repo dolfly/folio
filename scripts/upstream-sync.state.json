@@ -1,0 +1,7 @@
+{
+  "$comment": "Upstream sync baseline state (docs/upstream-sync.md). The diff script reads `lastSyncedUpstream` as its baseline when present; otherwise it falls back to the first-sync merge-base (d973579d). After a sync round is merged to `spa`, update `lastSyncedUpstream` to the new upstream tip and record the row in the baseline table in docs/upstream-sync.md.",
+  "upstreamUrl": "https://github.com/proclus381/folio.git",
+  "firstSyncMergeBase": "d973579d2fd72b6234d0f2ff2da7f64c4da2af53",
+  "lastSyncedUpstream": null,
+  "lastSyncedFork": "5a9286e3"
+}

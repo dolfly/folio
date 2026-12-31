@@ -47,6 +47,9 @@ docs/spa-architecture.md   design notes
 
 See [docs/spa-architecture.md](docs/spa-architecture.md) for the architecture and migration notes.
 
+Upstream (proclus381/folio) changes are ported, never merged — see
+[docs/upstream-sync.md](docs/upstream-sync.md) and `scripts/upstream-diff.mjs`.
+
 ## License
 
 GPL-3.0-only. See [LICENSE](LICENSE) and [COPYRIGHT](COPYRIGHT) for the third-party
