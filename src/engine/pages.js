@@ -149,7 +149,7 @@ export class Pages {
       .catch((e) => {
         if (rec.pending !== height) return; // (a finer one has been asked for since)
         rec.pending = 0;
-        if (rec.tex || this.visit !== visit || (e && e.message === 'stale') || (rec.fails = (rec.fails || 0) + 1) > 4) return;
+        if (rec.tex || this.visit !== visit || (e && (e.message === 'stale' || e.message === 'cancelled')) || (rec.fails = (rec.fails || 0) + 1) > 4) return;
         console.warn('page', n, e);
         setTimeout(() => this.visit === visit && this.pages.get(n) === rec && !rec.tex && this.requestPage(n, 0, Math.round(height * (rec.fails > 1 ? 0.6 : 1))), 400 * rec.fails);
       });
