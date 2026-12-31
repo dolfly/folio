@@ -155,33 +155,15 @@ func (s *sequencedEngine) Synthesize(_ context.Context, _ string) ([]byte, strin
 	return s.audio, s.format, nil
 }
 
-func TestSynthesizeSyncRetries(t *testing.T) {
+// TestSynthesizeSyncPropagatesEdgeError: the synchronous tier calls edge-tts
+// exactly once (retries live inside EdgeTTS, not the chain) and surfaces a
+// synthesis failure to the caller.
+func TestSynthesizeSyncPropagatesEdgeError(t *testing.T) {
 	e := &sequencedEngine{
 		name:   "edge-tts",
 		audio:  []byte("edge-audio"),
 		format: "audio/mpeg",
-		errs:   []error{errors.New("transient"), nil},
-	}
-	chain := NewChain(voxcpmOK(), e)
-
-	res, err := chain.SynthesizeSync(context.Background(), "你好。", true)
-	if err != nil {
-		t.Fatalf("SynthesizeSync: %v", err)
-	}
-	if string(res.Audio) != "edge-audio" {
-		t.Errorf("Audio = %q, want edge-audio", res.Audio)
-	}
-	if e.calls != 2 {
-		t.Errorf("edge-tts called %d times, want 2", e.calls)
-	}
-}
-
-func TestSynthesizeSyncExhaustsRetries(t *testing.T) {
-	e := &sequencedEngine{
-		name:   "edge-tts",
-		audio:  []byte("edge-audio"),
-		format: "audio/mpeg",
-		errs:   []error{errors.New("transient"), errors.New("still down")},
+		errs:   []error{errors.New("transient")},
 	}
 	chain := NewChain(voxcpmOK(), e)
 
@@ -189,8 +171,8 @@ func TestSynthesizeSyncExhaustsRetries(t *testing.T) {
 	if err == nil {
 		t.Fatal("SynthesizeSync succeeded, want error")
 	}
-	if e.calls != maxSyncAttempts {
-		t.Errorf("edge-tts called %d times, want %d", e.calls, maxSyncAttempts)
+	if e.calls != 1 {
+		t.Errorf("edge-tts called %d times, want 1 (retry is EdgeTTS's job, not the chain's)", e.calls)
 	}
 }
 

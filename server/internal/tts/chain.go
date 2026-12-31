@@ -5,17 +5,11 @@ import (
 	"fmt"
 )
 
-// maxSyncAttempts bounds how many times the synchronous tier retries
-// edge-tts for a single short sentence. The synchronous tier is for real-time
-// feedback, so it must fail fast: two attempts is enough to ride out a single
-// transient error without turning a short request into a long one.
-const maxSyncAttempts = 2
-
 // Chain runs synthesis with a fixed degradation order. It is the state
 // machine behind the two endpoints:
 //
-//	synchronous (short sentence) → edge-tts, limited retries (VoxCPM is far
-//	                               too slow for real time: CPU RTF 18.2).
+//	synchronous (short sentence) → edge-tts (VoxCPM is far too slow for real
+//	                               time: CPU RTF 18.2).
 //	asynchronous (long text)      → VoxCPM primary, edge-tts fallback.
 //
 // Both paths honour the caller's allowFallback switch: edge-tts sends the text
@@ -34,8 +28,9 @@ func NewChain(voxcpm, edgeTTS Engine) *Chain {
 }
 
 // SynthesizeSync synthesizes one short sentence for the synchronous tier. It
-// uses edge-tts directly (VoxCPM is not fast enough for real time) and retries
-// a limited number of times on transient failures.
+// uses edge-tts directly (VoxCPM is not fast enough for real time); the
+// transient-failure retries live inside EdgeTTS.Synthesize, so this path and
+// the asynchronous fallback share one retry policy.
 //
 // It returns ErrFallbackDisabled when allowFallback is false: without the
 // user's explicit cloud-fallback consent there is nothing to send to
@@ -45,15 +40,11 @@ func (c *Chain) SynthesizeSync(ctx context.Context, text string, allowFallback b
 		return Result{}, ErrFallbackDisabled
 	}
 
-	var lastErr error
-	for attempt := 1; attempt <= maxSyncAttempts; attempt++ {
-		audio, format, err := c.edgeTTS.Synthesize(ctx, text)
-		if err == nil {
-			return Result{Audio: audio, Format: format, Source: SourceEdgeTTS, Degraded: false}, nil
-		}
-		lastErr = err
+	audio, format, err := c.edgeTTS.Synthesize(ctx, text)
+	if err != nil {
+		return Result{}, err
 	}
-	return Result{}, fmt.Errorf("edge-tts synthesis failed after %d attempts: %w", maxSyncAttempts, lastErr)
+	return Result{Audio: audio, Format: format, Source: SourceEdgeTTS, Degraded: false}, nil
 }
 
 // SynthesizeAsync synthesizes one sentence for the asynchronous tier. It tries
