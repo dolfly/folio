@@ -152,7 +152,7 @@ func writeTTSFailure(c *gin.Context, err error) {
 type ttsJobView struct {
 	ID        string        `json:"id"`
 	Status    string        `json:"status"`
-	Degraded  bool          `json:"degraded,omitempty"`
+	Degraded  bool          `json:"degraded"`
 	Error     *ttsJobError  `json:"error,omitempty"`
 	Sentences []ttsSentence `json:"sentences,omitempty"`
 }

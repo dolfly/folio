@@ -7,6 +7,7 @@ import type { FolioApp } from '@/engine/main.js';
 import type { AppMode } from '@/stores/app';
 import AccountButton from '@/components/AccountButton.vue';
 import BooksPanel from '@/components/BooksPanel.vue';
+import ReadAloud from '@/components/ReadAloud.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -126,6 +127,8 @@ onBeforeUnmount(() => {
       <button type="button" class="ib" id="settings-btn" data-i="settings" data-n="Settings"></button>
     </div>
   </header>
+
+  <ReadAloud />
 
   <div id="finder" role="group" aria-label="What was found" hidden>
     <button type="button" class="ib" id="find-prev" data-i="left" data-n="The one before"></button>
