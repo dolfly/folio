@@ -313,6 +313,48 @@ func TestAsyncJobFallbackDisabled(t *testing.T) {
 	}
 }
 
+func TestAsyncJobIsolation(t *testing.T) {
+	r := newTTSTestServer(t,
+		&fakeTTSEngine{name: "voxcpm", audio: []byte("vox"), format: "audio/wav"},
+		&fakeTTSEngine{name: "edge-tts", audio: []byte("edge"), format: "audio/mpeg"},
+	)
+	alice := registerAndToken(t, r, "alice")
+	bob := registerAndToken(t, r, "bob")
+
+	w := doJSON(t, r, http.MethodPost, "/api/tts/jobs", alice, map[string]any{
+		"text":               "第一句。第二句！",
+		"allowCloudFallback": true,
+	})
+	if w.Code != http.StatusAccepted {
+		t.Fatalf("submit = %d (body %s)", w.Code, w.Body.String())
+	}
+	var created struct {
+		Job ttsJobView `json:"job"`
+	}
+	decodeBody(t, w, &created)
+	id := created.Job.ID
+	if id == "" {
+		t.Fatal("empty job id")
+	}
+	// The id is random 128-bit hex (32 chars), not a guessable "tts-N".
+	if len(id) != 32 {
+		t.Errorf("job id %q has length %d, want 32 (unpredictable)", id, len(id))
+	}
+
+	// Another user must not read Alice's job: the same 404 as a missing job,
+	// so the response does not even reveal that the job exists (DO-843 #3).
+	w = doJSON(t, r, http.MethodGet, "/api/tts/jobs/"+id, bob, nil)
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("bob reading alice's job = %d, want 404 (body %s)", w.Code, w.Body.String())
+	}
+
+	// Alice can still poll her own job to a terminal state.
+	job := pollJob(t, r, alice, id)
+	if job.Status != "done" {
+		t.Fatalf("status = %q, want done (error %+v)", job.Status, job.Error)
+	}
+}
+
 func TestGetTTSJobNotFound(t *testing.T) {
 	r := newTTSTestServer(t,
 		&fakeTTSEngine{name: "voxcpm", audio: []byte("vox"), format: "audio/wav"},

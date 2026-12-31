@@ -96,4 +96,18 @@ describe('rested', () => {
     // The tail is silence.
     for (let i = a.length; i < out.length; i++) expect(out[i]).toBe(0);
   });
+
+  it('never pads more than the requested seconds of silence (DO-843 #6 regression)', () => {
+    // 1 s of loud audio. The old `(last+1)*size` formula treated the absolute
+    // sample index `last` as a block count, inflating the silence to hundreds
+    // of seconds whenever mili.read() split a >60-char sentence into several
+    // sub-sentences with an inter-sentence rest.
+    const a = new Float32Array(RATE);
+    a.fill(0.5);
+    const seconds = 0.5;
+    const out = rested(a, seconds, RATE, HOP);
+    expect(out.length).toBeGreaterThanOrEqual(a.length + seconds * RATE);
+    expect(out.length).toBeLessThanOrEqual(a.length + seconds * RATE + 2 * HOP);
+    for (let i = a.length; i < out.length; i++) expect(out[i]).toBe(0);
+  });
 });
