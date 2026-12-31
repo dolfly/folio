@@ -19,6 +19,15 @@ type Querier interface {
 	ListBooksByUser(ctx context.Context, userID int64) ([]Book, error)
 	UpdateBookMeta(ctx context.Context, arg UpdateBookMetaParams) (Book, error)
 	DeleteBook(ctx context.Context, arg DeleteBookParams) (Book, error)
+	UpsertBookManifest(ctx context.Context, arg UpsertBookManifestParams) (Book, error)
+	SoftDeleteBookByClientID(ctx context.Context, arg SoftDeleteBookByClientIDParams) (Book, error)
+	ListBookManifestsByUser(ctx context.Context, userID int64) ([]Book, error)
+	GetBookState(ctx context.Context, bookID int64) (BookState, error)
+	UpsertBookState(ctx context.Context, arg UpsertBookStateParams) (BookState, error)
+	ListBookAssets(ctx context.Context, bookID int64) ([]BookAsset, error)
+	GetBookAssetLatest(ctx context.Context, arg GetBookAssetLatestParams) (BookAsset, error)
+	GetBookAsset(ctx context.Context, arg GetBookAssetParams) (BookAsset, error)
+	CreateBookAsset(ctx context.Context, arg CreateBookAssetParams) (BookAsset, error)
 }
 
 var _ Querier = (*Queries)(nil)

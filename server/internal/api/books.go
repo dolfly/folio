@@ -260,6 +260,33 @@ func (s *Server) downloadBook(c *gin.Context) {
 		return
 	}
 
+	key, ctype := book.S3Key, book.MimeType
+	if key == "" {
+		// A sync-created book stores its original document as an asset rather
+		// than under books.<user>. Serve the latest `original` revision so the
+		// legacy content endpoint still opens cloud-synced books.
+		asset, err := s.store.GetBookAssetLatest(c.Request.Context(), store.GetBookAssetLatestParams{
+			BookID: book.ID, Kind: "original",
+		})
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				writeError(c, http.StatusNotFound, "not_found", "book content is missing")
+			} else {
+				writeError(c, http.StatusInternalServerError, "internal", "failed to download book")
+			}
+			return
+		}
+		key, ctype = asset.S3Key, asset.MimeType
+	}
+
+	s.serveStoredObject(c, key, ctype, book.Filename, book.UpdatedAt)
+}
+
+// serveStoredObject streams an object's bytes back with the given content type
+// and filename. The bytes are buffered to a temp file first so the response
+// carries a correct Content-Length and supports Range requests (a reader seeks
+// in a PDF), and so a missing object reports 404 before any body is written.
+func (s *Server) serveStoredObject(c *gin.Context, key, contentType, filename, updatedAt string) {
 	tmp, err := os.CreateTemp("", "folio-download-*")
 	if err != nil {
 		writeError(c, http.StatusInternalServerError, "internal", "failed to prepare download")
@@ -268,7 +295,7 @@ func (s *Server) downloadBook(c *gin.Context) {
 	defer os.Remove(tmp.Name())
 	defer tmp.Close()
 
-	if err := s.objects.Get(c.Request.Context(), book.S3Key, tmp); err != nil {
+	if err := s.objects.Get(c.Request.Context(), key, tmp); err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			writeError(c, http.StatusNotFound, "not_found", "book content is missing")
 		} else {
@@ -281,13 +308,12 @@ func (s *Server) downloadBook(c *gin.Context) {
 		return
 	}
 
-	ctype := book.MimeType
-	if ctype == "" {
-		ctype = "application/octet-stream"
+	if contentType == "" {
+		contentType = "application/octet-stream"
 	}
-	c.Header("Content-Type", ctype)
-	c.Header("Content-Disposition", contentDisposition(book.Filename))
-	http.ServeContent(c.Writer, c.Request, book.Filename, timeFrom(book.UpdatedAt), tmp)
+	c.Header("Content-Type", contentType)
+	c.Header("Content-Disposition", contentDisposition(filename))
+	http.ServeContent(c.Writer, c.Request, filename, timeFrom(updatedAt), tmp)
 }
 
 // ownedBook resolves the :id path param and returns the book only if it

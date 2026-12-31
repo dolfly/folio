@@ -62,3 +62,12 @@ func isLowerHex(s string) bool {
 	}
 	return true
 }
+
+// AssetKey derives the bucket-relative object key for a book asset revision.
+// It binds the key to the owner and book (sha256 of userID:bookID), so paths
+// never expose the sequential ids, and appends the asset kind and revision.
+// The server is the only caller; clients never choose asset keys.
+func AssetKey(userID, bookID int64, kind string, revision int64) string {
+	sum := sha256.Sum256([]byte(strconv.FormatInt(userID, 10) + ":" + strconv.FormatInt(bookID, 10)))
+	return Prefix + "/" + hex.EncodeToString(sum[:]) + "/assets/" + kind + "/" + strconv.FormatInt(revision, 10)
+}
