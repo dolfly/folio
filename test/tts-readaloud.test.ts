@@ -6,8 +6,8 @@ import type { Sentence, Sink } from '@/tts/player';
 class FakeSink implements Sink {
   sampleRate = 24000;
   currentTime = 0;
-  play() {
-    return { durationSec: 0.5, stop: () => {} };
+  play(audio: Float32Array) {
+    return { durationSec: audio.length / this.sampleRate, stop: () => {} };
   }
 }
 
@@ -111,5 +111,64 @@ describe('ReadAloud routing', () => {
     });
     await ra.start();
     expect(cloudCalls).toBe(0);
+  });
+
+  it('surfaces a local failure instead of silently skipping sentences (B2)', async () => {
+    const failing: LocalAdapter = {
+      async *synthesize(): AsyncIterable<MiliSentence> {
+        throw new Error('wasm out of memory');
+      },
+    };
+    const ra = new ReadAloud('第一句。第二句。第三句。', {
+      local: failing,
+      cloud: null,
+      decode: async () => new Float32Array(0),
+      sink: new FakeSink(),
+      cloudFallback: false,
+      sampleRate: 24000,
+    });
+    const errors: Error[] = [];
+    ra.player.onError((e) => errors.push(e));
+    await ra.start();
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors[0].message).toContain('本地朗读引擎失败');
+  });
+
+  it('throttles the producer so a fast engine never queues the whole book (B1)', async () => {
+    const sink = new FakeSink(); // clock frozen: nothing has played yet
+    const instant: LocalAdapter = {
+      async *synthesize(text: string): AsyncIterable<MiliSentence> {
+        yield {
+          text,
+          offset: 0,
+          audio: new Float32Array(24000), // 1 s
+          spans: [{ utf16Start: 0, utf16End: text.length, startMs: 0, endMs: 1000 }],
+        };
+      },
+    };
+    const book = '春眠不觉晓处处闻啼鸟。'.repeat(120);
+    const ra = new ReadAloud(book, {
+      local: instant,
+      cloud: null,
+      decode: async () => new Float32Array(0),
+      sink,
+      cloudFallback: false,
+      sampleRate: 24000,
+    });
+    const done = ra.start();
+    // Let the producer run until it blocks on the buffer (frozen clock).
+    for (let i = 0; i < 50; i++) await Promise.resolve();
+    // Only ~12 s of audio may be buffered — not the whole 120-sentence book.
+    expect(ra.player.pending).toBeLessThan(20);
+    expect(ra.player.bufferedSec()).toBeLessThan(20);
+    // Drain playback so the producer resumes and eventually finishes.
+    let guard = 0;
+    while (ra.player.playbackState !== 'ended' && guard++ < 6000) {
+      sink.currentTime += 0.1;
+      ra.player.tick();
+      await Promise.resolve();
+    }
+    await done;
+    expect(ra.player.playbackState).toBe('ended');
   });
 });

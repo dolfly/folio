@@ -89,6 +89,17 @@ export class Player {
     return this.queue.length;
   }
 
+  /** Total unplayed audio ahead of the playhead, in seconds. */
+  bufferedSec(): number {
+    let sec = 0;
+    for (const s of this.queue) sec += s.audio.length / this.sink.sampleRate;
+    if (this.current) {
+      const remaining = this.current.handle.durationSec - (this.sink.currentTime - this.current.originSec);
+      sec += Math.max(0, remaining);
+    }
+    return sec;
+  }
+
   onHighlight(cb: Listener<Highlight>) { this.onHighlight_ = cb; }
   onSentence(cb: Listener<Sentence>) { this.onSentence_ = cb; }
   onState(cb: Listener<PlaybackState>) { this.onState_ = cb; }
@@ -98,6 +109,31 @@ export class Player {
   /** Emit an error to the registered listener (used by the orchestrator). */
   error(err: Error): void {
     this.onError_?.(err);
+  }
+
+  private waiters: Array<{ maxSec: number; resolve: () => void }> = [];
+
+  /**
+   * Resolve once no more than `maxSec` of audio is buffered ahead of the
+   * playhead (or immediately if that is already the case). The producer calls
+   * this to throttle itself so a fast synthesizer never queues a whole book.
+   */
+  whenBufferedBelow(maxSec: number): Promise<void> {
+    if (this.bufferedSec() <= maxSec) return Promise.resolve();
+    return new Promise((resolve) => {
+      this.waiters.push({ maxSec, resolve });
+    });
+  }
+
+  private notifyWaiters(): void {
+    if (!this.waiters.length) return;
+    const sec = this.bufferedSec();
+    for (let i = this.waiters.length - 1; i >= 0; i--) {
+      if (sec <= this.waiters[i].maxSec) {
+        this.waiters[i].resolve();
+        this.waiters.splice(i, 1);
+      }
+    }
   }
 
   private setState(s: PlaybackState) {
@@ -153,7 +189,10 @@ export class Player {
 
   /** Advance the highlight cursor and move on when a sentence finishes. */
   tick(): void {
-    if (this.state !== 'playing' || !this.current) return;
+    if (this.state !== 'playing' || !this.current) {
+      this.notifyWaiters();
+      return;
+    }
     const elapsed = this.sink.currentTime - this.current.originSec;
     const { sentence, handle } = this.current;
     if (elapsed >= handle.durationSec) {
@@ -161,20 +200,27 @@ export class Player {
       sentence.audio = new Float32Array(0);
       this.current = null;
       this.begin(); // begin() fires onEnd when nothing is left
+      this.notifyWaiters();
       return;
     }
-    if (elapsed < 0 || !this.onHighlight_) return;
-    const ms = elapsed * 1000;
-    const idx = spanIndexAt(sentence.spans, ms);
-    const span = idx >= 0 ? sentence.spans[idx] : null;
-    this.onHighlight_({
-      sentence: this.count,
-      text: sentence.text,
-      charStart: sentence.startOffset + (span?.utf16Start ?? 0),
-      charEnd: sentence.startOffset + (span?.utf16End ?? 0),
-      source: sentence.source,
-      degraded: sentence.degraded,
-    });
+    if (elapsed < 0) {
+      this.notifyWaiters();
+      return;
+    }
+    if (this.onHighlight_) {
+      const ms = elapsed * 1000;
+      const idx = spanIndexAt(sentence.spans, ms);
+      const span = idx >= 0 ? sentence.spans[idx] : null;
+      this.onHighlight_({
+        sentence: this.count,
+        text: sentence.text,
+        charStart: sentence.startOffset + (span?.utf16Start ?? 0),
+        charEnd: sentence.startOffset + (span?.utf16End ?? 0),
+        source: sentence.source,
+        degraded: sentence.degraded,
+      });
+    }
+    this.notifyWaiters();
   }
 
   pause(): void {
@@ -211,5 +257,9 @@ export class Player {
     this.queue = [];
     this.finished = false;
     this.setState('idle');
+    // Unblock any producer waiting on the buffer so it sees the abort flag.
+    const waiters = this.waiters;
+    this.waiters = [];
+    for (const w of waiters) w.resolve();
   }
 }

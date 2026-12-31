@@ -128,4 +128,47 @@ describe('Player', () => {
     expect(p.playbackState).toBe('idle');
     expect(p.pending).toBe(0);
   });
+
+  it('reports buffered seconds as queued audio plus the current remainder', () => {
+    const sink = new FakeSink();
+    const p = new Player(sink);
+    p.enqueue(sentence()); // 1 s, now current
+    p.enqueue(sentence()); // 1 s queued
+    // current remainder ≈ 1 s + LEAD, queue = 1 s.
+    expect(p.bufferedSec()).toBeCloseTo(2, 0);
+    sink.currentTime = 0.5;
+    p.tick();
+    // half of the current sentence has played.
+    expect(p.bufferedSec()).toBeCloseTo(1.5, 0);
+  });
+
+  it('whenBufferedBelow resolves immediately when under the limit', async () => {
+    const sink = new FakeSink();
+    const p = new Player(sink);
+    await p.whenBufferedBelow(10);
+    expect(p.playbackState).toBe('idle');
+  });
+
+  it('whenBufferedBelow waits until playback drains the buffer', async () => {
+    const sink = new FakeSink();
+    const p = new Player(sink);
+    p.enqueue(sentence()); // 1 s, current
+    p.enqueue(sentence()); // 1 s queued → ~2 s buffered
+    let resolved = false;
+    const waiting = p.whenBufferedBelow(0.5).then(() => {
+      resolved = true;
+    });
+    await Promise.resolve();
+    expect(resolved).toBe(false);
+    // Finish the first sentence; the second becomes current (~1 s remaining).
+    sink.currentTime = 1.2;
+    p.tick();
+    await Promise.resolve();
+    expect(resolved).toBe(false);
+    // Play most of the second; the remaining buffer drops below 0.5 s.
+    sink.currentTime = 2.0;
+    p.tick();
+    await waiting;
+    expect(resolved).toBe(true);
+  });
 });

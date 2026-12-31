@@ -19,6 +19,15 @@ describe('chunkForSync', () => {
     expect(chunks.length).toBeGreaterThan(1);
     for (const c of chunks) expect(c.length).toBeLessThanOrEqual(MAX_SYNC_CHARS);
   });
+
+  it('keeps the delimiter at the end of the previous chunk', () => {
+    const piece = '字'.repeat(120);
+    const text = piece + '，' + piece;
+    const chunks = chunkForSync(text, MAX_SYNC_CHARS);
+    expect(chunks.length).toBe(2);
+    expect(chunks[0].endsWith('，')).toBe(true);
+    expect(chunks.join('')).toBe(text);
+  });
 });
 
 describe('CloudTTSEngine', () => {

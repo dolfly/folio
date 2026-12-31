@@ -58,6 +58,14 @@ export interface CloudAdapter {
 
 export type Decode = (bytes: Uint8Array, format: string) => Promise<Float32Array>;
 
+/**
+ * How much unplayed audio the producer may buffer ahead of the playhead before
+ * it throttles. A local wasm engine synthesizes 8–15× realtime, so without a
+ * cap the whole book's PCM would pile up in the player's queue; this keeps at
+ * most ~12 s of audio resident regardless of book length.
+ */
+const MAX_BUFFER_SEC = 12;
+
 export interface ReadAloudOptions {
   local: LocalAdapter | null;
   cloud: CloudAdapter | null;
@@ -119,14 +127,30 @@ export class ReadAloud {
     });
   }
 
-  /** Begin reading. Resolves once everything is enqueued (playback may continue). */
+  /**
+   * Begin reading. Resolves once the whole book has been produced — which, with
+   * backpressure, is spread across the whole playback. Playback itself continues
+   * after this resolves; the player's `onEnd` marks the audible end.
+   */
   async start(): Promise<void> {
     this.aborted = false;
-    for (const sentence of this.plan.sentences) {
-      if (this.aborted) return;
-      await this.speak(sentence);
+    await this.produce();
+  }
+
+  private async produce(): Promise<void> {
+    try {
+      for (const sentence of this.plan.sentences) {
+        if (this.aborted) return;
+        // Throttle: wait for room before synthesizing the next sentence, so a
+        // fast local engine never queues a whole book in memory (DO-849 B1).
+        await this.player.whenBufferedBelow(MAX_BUFFER_SEC);
+        if (this.aborted) return;
+        await this.speak(sentence);
+      }
+      this.player.finish();
+    } catch (err) {
+      this.fail(err instanceof Error ? err : new Error(String(err)));
     }
-    this.player.finish();
   }
 
   private async speak(sentence: PlannedSentence): Promise<void> {
@@ -150,13 +174,26 @@ export class ReadAloud {
         }
         return;
       } catch (err) {
-        this.player.error(err instanceof Error ? err : new Error(String(err)));
+        this.fail(err instanceof Error ? err : new Error(String(err)));
         return;
       }
     }
-    if (!this.opts.local) {
-      this.player.error(new Error('没有可用的朗读引擎'));
-    }
+    // No engine at all, or the local engine failed with no cloud fallback to
+    // catch it. Report and abort rather than silently skipping the sentence
+    // and "ending" a book that never made a sound (DO-849 B2).
+    this.fail(new Error(
+      !this.opts.local
+        ? '没有可用的朗读引擎'
+        : this.opts.cloud
+          ? '本地朗读引擎失败，可开启「云端兜底」后重试'
+          : '本地朗读引擎失败，且未配置云端兜底',
+    ));
+  }
+
+  /** Report an error and stop producing; whatever already played keeps playing. */
+  private fail(err: Error): void {
+    this.aborted = true;
+    this.player.error(err);
   }
 
   stop(): void {

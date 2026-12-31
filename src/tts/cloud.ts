@@ -52,18 +52,27 @@ export function base64ToBytes(b64: string): Uint8Array {
   return bytes;
 }
 
-/** Split long text into ≤ `max` pieces, preferring a comma/顿号/句号 break. */
+/** Split long text into ≤ `max` pieces, keeping the delimiter (，、。；) at the
+ *  end of the previous piece so a cloud sentence never starts on a comma/句号
+ *  and reads an extra leading pause. */
 export function chunkForSync(text: string, max: number = MAX_SYNC_CHARS): string[] {
   if (text.length <= max) return [text];
   const out: string[] = [];
   let rest = text;
   while (rest.length > max) {
-    let cut = rest.lastIndexOf('，', max);
-    if (cut < max / 2) cut = rest.lastIndexOf('、', max);
-    if (cut < max / 2) cut = rest.lastIndexOf('。', max);
-    if (cut < max / 2) cut = max;
-    out.push(rest.slice(0, cut));
-    rest = rest.slice(cut);
+    let cut = -1;
+    for (const d of ['，', '、', '。', '；']) {
+      const i = rest.lastIndexOf(d, max - 1);
+      if (i > cut) cut = i;
+    }
+    if (cut < Math.floor(max / 2)) {
+      // No punctuation in the back half: hard-cap at `max`.
+      out.push(rest.slice(0, max));
+      rest = rest.slice(max);
+    } else {
+      out.push(rest.slice(0, cut + 1));
+      rest = rest.slice(cut + 1);
+    }
   }
   if (rest) out.push(rest);
   return out;

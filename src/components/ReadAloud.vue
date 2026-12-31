@@ -230,6 +230,10 @@ onBeforeUnmount(() => {
         </label>
       </div>
 
+      <div v-if="cloudFallback" class="tts-warn">
+        已开启云端兜底：本地朗读失败时，句子会发送到服务器，内容会离开本机。
+      </div>
+
       <div v-if="notice" class="tts-notice" role="alert">{{ notice }}</div>
       <div v-if="progress" class="tts-progress">
         正在下载模型 {{ Math.round((progress.done / progress.total) * 100) }}%
@@ -338,6 +342,11 @@ onBeforeUnmount(() => {
   margin-top: 8px;
   color: #b33;
   font-size: 0.85rem;
+}
+.tts-warn {
+  margin-top: 8px;
+  font-size: 0.82rem;
+  color: color-mix(in srgb, #b33 82%, var(--fg));
 }
 .tts-progress {
   margin-top: 8px;

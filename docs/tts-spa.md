@@ -42,10 +42,12 @@ src/tts/
 - 英文连续串音译为读音（如 `Web` → `万维网`），避免字母逐个拼读。
 - 分词扫描器产出 `Segment`，`mapBack(engineIndex)` 把改写后的引擎文本 UTF-16 下标映射回**原书文本**，供高亮定位。
 
-### 2.4 流式播放与 finished 状态
+### 2.4 流式播放、背压与 finished 状态
 
 - mili 引擎逐句（≤60 字）合成，`readaloud` 逐句 `enqueue`，播放器边合成边放，不整章驻留内存。
-- `Player.finished` 区分「异步合成仍在入队」与「队列排空、真正结束」：生产者 `finish()` 只标记结束，只有 tick 发现队列空且 finished 才进入 `ended`，避免过早结束。
+- **生产者背压**：`readaloud` 在合成下一句前先 `await player.whenBufferedBelow(12s)`，本地引擎合成 8–15× 实时也最多只缓冲 ~12s 音频（约 3–4 句），内存不随书长线性增长；播放器在 `tick()` 排空时唤醒等待中的生产者。
+- `Player.finished` 区分「异步合成仍在入队」与「队列排空、真正结束」：生产者 `finish()` 只标记结束，只有 tick 发现队列空且 finished 才进入 `ended`。
+- 本地合成失败且未开云端兜底时，`speak()` 上报错误并中止（不再静默跳句），UI 提示可开启云端兜底。
 
 ### 2.5 逐字高亮：引擎时间轴 + 原文字符映射
 
@@ -87,8 +89,8 @@ wasm 与胶水代码锁定 `dolfly/mili-tts` 的 `v0.2.0-dolfly.1`，权重锁�
 - `test/tts-preprocess.test.ts`：三个已知误读（金额、年份区间、百分比区间、电话）与英文音译、mapBack。
 - `test/tts-timeline.test.ts`：时间轴构建、二分定位、句间停顿、静音追加。
 - `test/tts-split.test.ts`：分句与服务端 `split.go` 同口径。
-- `test/tts-player.test.ts`：流式状态机（finished/暂停/恢复/高亮/内存释放）。
-- `test/tts-readaloud.test.ts`：编排路由（本地默认、云端仅开关开启时兜底、双引擎缺失报错）。
+- `test/tts-player.test.ts`：流式状态机（finished/暂停/恢复/高亮/内存释放）与背压水位查询（`bufferedSec` / `whenBufferedBelow`）。
+- `test/tts-readaloud.test.ts`：编排路由（本地默认、云端仅开关开启时兜底、双引擎缺失报错）、本地失败上报中止（B2）、生产者背压（B1）。
 - `test/tts-cloud.test.ts`：同步/异步端点、base64、长句分块。
 - `test/tts-settings.test.ts`：云端兜底开关默认关。
 
