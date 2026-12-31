@@ -220,6 +220,7 @@ export class BookUI {
   /** The finds to step through, over the page while the panel is shut. */
   syncFinder() {
     const r = this.app.reader;
+    if (!r) return; // reader not created yet (e.g. during UI construction)
     const s = r.isOpen && r.phase !== 'closing' ? r.search : null;
     const on = !!(s && this.panelMode !== 'book');
     $('finder').hidden = !on;

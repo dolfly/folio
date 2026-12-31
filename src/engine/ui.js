@@ -27,7 +27,6 @@ export class UI {
     this.panelMode = null;
     this.popped = null; // the popover that is open: { id, by }
     for (const el of document.querySelectorAll('[data-i]')) setIcon(el, el.dataset.i, el.dataset.n ? tf(el.dataset.n) : null);
-    this.applyI18n();
     this.i18nOff = onLocaleChange(() => this.applyI18n());
     this.bind();
     this.initShelf();
@@ -209,7 +208,7 @@ export class UI {
   }
 
   syncName() {
-    const m = this.reading && this.app.reader.meta;
+    const m = this.reading && this.app.reader ? this.app.reader.meta : null;
     const name = m ? m.title : this.reading ? '' : this.shelfName;
     $('bar-name').textContent = name || '';
     $('bar-name').hidden = !name;

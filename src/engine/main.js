@@ -137,6 +137,7 @@ class App {
     this.shelf.onSelect = (e) => this.onSelect(e);
     this.setTheme(null, true);
     this.ui.setSortLabel(this.arrangeLabel());
+    this.ui.applyI18n(); // first locale pass, after the UI (and reader) is fully built
     this.shelf.onRowChange = (row) => this.onRowChange(row);
     this.shelf.setPlank(this.plank, this.theme === 'dark');
     this.resize();
