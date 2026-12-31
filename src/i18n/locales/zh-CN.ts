@@ -98,10 +98,24 @@ export const zhCN: Messages = {
     couldNotReachServer: '无法连接到服务器',
   },
 
+  cloudSync: {
+    title: '云端同步',
+    enable: '启用云端同步',
+    enableAria: '启用云端同步',
+    disableAria: '关闭云端同步',
+    disabledHint:
+      '开启后，你的书架设置、书库与朗读配置会在登录后自动同步到云端，并可在其他设备恢复。未开启时，本应用完全在本地运行，不会访问账号或云端。',
+    signInHint: '启用云端同步需要先登录或注册；登录成功后才开始首次同步。',
+    currentUser: '当前账号：{name}',
+    lastSync: '上次同步：{time}',
+    neverSynced: '尚未同步',
+    synced: '已同步。',
+  },
+
   books: {
     books: '书籍',
     cloudBooks: '云端书籍',
-    signInHint: '登录后可将书籍保存在云端——在这里上传，在任何设备上找回。',
+    signInHint: '请先在「设置 → 云端同步」登录，之后即可在这里上传书籍并在其他设备取回。',
     signedInHint: '已上传的书籍保存在云端；可编辑书名和作者，或下载回设备。',
     uploadABook: '上传一本书',
     title: '书名',

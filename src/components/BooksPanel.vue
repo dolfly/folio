@@ -2,12 +2,14 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { useBooksStore } from '@/stores/books';
+import { useCloudSyncStore } from '@/stores/cloudSync';
 import { bookMetaError, formatBytes, MAX_META_LEN, trimMeta } from '@/api/books';
 import { useI18n } from '@/i18n';
 import type { Book } from '@/api/client';
 
 const auth = useAuthStore();
 const books = useBooksStore();
+const cloud = useCloudSyncStore();
 const { t } = useI18n();
 
 const open = ref(false);
@@ -113,6 +115,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
 <template>
   <button
+    v-if="cloud.enabled"
     type="button"
     class="ib"
     id="books-btn"

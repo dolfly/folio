@@ -102,11 +102,25 @@ export const enUS = {
     couldNotReachServer: 'Could not reach the server',
   },
 
+  cloudSync: {
+    title: 'Cloud sync',
+    enable: 'Enable cloud sync',
+    enableAria: 'Enable cloud sync',
+    disableAria: 'Disable cloud sync',
+    disabledHint:
+      'When enabled, your bookshelf settings, library and reading configuration sync to the cloud after you sign in, and can be restored on other devices. While off, the app runs entirely locally and never contacts your account or the cloud.',
+    signInHint: 'Cloud sync needs an account — sign in or create one. The first sync runs after you sign in.',
+    currentUser: 'Signed in as {name}',
+    lastSync: 'Last sync: {time}',
+    neverSynced: 'Never synced',
+    synced: 'Synced.',
+  },
+
   // The cloud books panel.
   books: {
     books: 'Books',
     cloudBooks: 'Cloud books',
-    signInHint: 'Sign in to keep your books in the cloud — upload them here and get them back on any device.',
+    signInHint: 'Sign in under Settings → Cloud sync first, then upload books here and get them back on any device.',
     signedInHint: 'Uploaded books are stored in the cloud; edit their title and author, or download them back to a device.',
     uploadABook: 'Upload a book',
     title: 'Title',

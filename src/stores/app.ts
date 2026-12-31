@@ -14,6 +14,8 @@ export const useAppStore = defineStore('app', () => {
   const theme = ref<AppTheme>('light');
   const currentBookId = ref<string | null>(null);
   const currentBookTitle = ref<string | null>(null);
+  /** Whether the engine's side panel is showing Settings (drives the cloud-sync mount). */
+  const settingsOpen = ref(false);
 
   function setMode(value: AppMode) {
     mode.value = value;
@@ -28,5 +30,9 @@ export const useAppStore = defineStore('app', () => {
     currentBookTitle.value = title;
   }
 
-  return { mode, theme, currentBookId, currentBookTitle, setMode, setTheme, setCurrentBook };
+  function setSettingsOpen(value: boolean) {
+    settingsOpen.value = value;
+  }
+
+  return { mode, theme, currentBookId, currentBookTitle, settingsOpen, setMode, setTheme, setCurrentBook, setSettingsOpen };
 });

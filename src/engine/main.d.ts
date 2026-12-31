@@ -22,6 +22,12 @@ export interface FolioApp {
   reader: FolioReader;
   /** The shelf, used to read the selected book's metadata. */
   shelf: { entries: Array<{ meta?: { id?: string; title?: string } }>; selected: number };
+  /**
+   * Hook the Vue shell sets to be told when the side panel opens (its mode) or
+   * closes (`null`). Used to mount/unmount the cloud-sync section the engine
+   * renders as a placeholder inside Settings (DO-887).
+   */
+  onPanelModeChange?: (mode: string | null) => void;
 }
 
 /** Build and start the WebGL bookshelf/reader, and wire the DOM. Resolves once the library is loaded. */

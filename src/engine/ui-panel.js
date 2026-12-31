@@ -69,6 +69,7 @@ export class PanelUI {
     this.panel.removeAttribute('data-scrolled');
     if (inside) this.panel.focus({ preventScroll: true });
     for (const [id, m] of [['now-btn', 'index'], ['now-btn', 'bin'], ['now-btn', 'book'], ['details-btn', 'details'], ['type-btn', 'type'], ['settings-btn', 'settings']]) if (id !== 'now-btn' || m === mode || m === 'index') $(id).setAttribute('aria-pressed', String(m === mode));
+    if (this.app.onPanelModeChange) this.app.onPanelModeChange(mode);
     return this.panelBody;
   }
 
@@ -84,6 +85,7 @@ export class PanelUI {
       this.syncFinder();
     }
     for (const id of ['now-btn', 'details-btn', 'type-btn', 'settings-btn']) $(id).setAttribute('aria-pressed', 'false');
+    if (this.app.onPanelModeChange) this.app.onPanelModeChange(null);
   }
 
   // ------------------------------------------------------------------ every book
@@ -299,6 +301,7 @@ export class PanelUI {
       t('settings.title'),
       `<div class="seg" role="tablist"><button type="button" role="tab" data-tab="app" aria-label="${t('settings.title')}">${ICON.settings}</button><button type="button" role="tab" data-tab="help" aria-label="${t('settings.howTo')}">${ICON.help}</button></div>
        <div data-pane="app">
+         <section><h3>${t('cloudSync.title')}</h3><div id="cloud-sync-mount"></div></section>
          <section><h3>${t('settings.paper')}</h3><div id="pe-lib"></div></section>
          <section><div class="line"><span>${t('settings.wearsAsYouRead')}</span><button type="button" class="switch" id="st-wear" role="switch" aria-checked="${app.livingWear}" aria-label="${t('settings.wearsAsYouReadHint')}"></button></div>
          <div class="line"><span>${t('settings.strongShineThrough')}</span><button type="button" class="switch" id="st-through" role="switch" aria-checked="${app.strongThrough}" aria-label="${t('settings.strongShineThroughHint')}"></button></div></section>
