@@ -29,6 +29,16 @@ export interface StorageLike {
 
 const dictionaries: Record<Locale, Messages> = { 'en-US': enUS, 'zh-CN': zhCN };
 
+/** The browser's localStorage when running in a browser; undefined in Node/tests. */
+function browserStorage(): StorageLike | undefined {
+  if (typeof window === 'undefined') return undefined;
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined; // storage disabled / sandboxed iframe
+  }
+}
+
 // ------------------------------------------------------------------ key type
 
 type MessageValue = string | PluralMessage;
@@ -77,7 +87,7 @@ export function resolveLocale(pref: LocalePreference | null | undefined, browser
 /** Read the persisted preference ('auto' when absent or invalid). */
 export function getLocalePref(storage?: StorageLike): LocalePreference {
   try {
-    const v = storage?.getItem(LANGUAGE_KEY);
+    const v = (storage ?? browserStorage())?.getItem(LANGUAGE_KEY);
     if (v === 'zh-CN' || v === 'en-US') return v;
   } catch {
     /* not readable — treat as auto */
@@ -96,8 +106,9 @@ function notify(next: Locale) {
 /** Persist an explicit choice and apply it immediately ('auto' clears the key). */
 export function setLocalePref(pref: LocalePreference, storage?: StorageLike): void {
   try {
-    if (pref === 'auto') storage?.removeItem(LANGUAGE_KEY);
-    else storage?.setItem(LANGUAGE_KEY, pref);
+    const s = storage ?? browserStorage();
+    if (pref === 'auto') s?.removeItem(LANGUAGE_KEY);
+    else s?.setItem(LANGUAGE_KEY, pref);
   } catch {
     /* persistence is best-effort */
   }

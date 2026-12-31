@@ -37,6 +37,18 @@ function stubDocument() {
   return html;
 }
 
+/** Stub `window.localStorage` so the engine's storage-less call path can be observed. */
+function stubWindow(storage = new MemoryStorage()): MemoryStorage {
+  const g = globalThis as unknown as { window?: { localStorage: MemoryStorage } };
+  g.window = { localStorage: storage };
+  return storage;
+}
+
+function clearWindow(): void {
+  const g = globalThis as unknown as { window?: unknown };
+  delete g.window;
+}
+
 describe('detectFromBrowser', () => {
   it('maps any zh* tag to zh-CN', () => {
     expect(detectFromBrowser('zh')).toBe('zh-CN');
@@ -47,6 +59,7 @@ describe('detectFromBrowser', () => {
 
   it('maps everything else to en-US', () => {
     expect(detectFromBrowser('en-US')).toBe('en-US');
+    expect(detectFromBrowser('en-GB')).toBe('en-US');
     expect(detectFromBrowser('fr-FR')).toBe('en-US');
     expect(detectFromBrowser('ja')).toBe('en-US');
     expect(detectFromBrowser(null)).toBe('en-US');
@@ -126,6 +139,33 @@ describe('initI18n', () => {
     expect(initI18n(s, 'zh-TW')).toBe('zh-CN');
     s.setItem(LANGUAGE_KEY, 'en-US');
     expect(initI18n(s, 'zh-CN')).toBe('en-US');
+  });
+});
+
+describe('engine call path (no storage argument) defaults to window.localStorage', () => {
+  afterEach(() => {
+    clearWindow();
+    setLocale('en-US');
+  });
+
+  it('setLocalePref without storage persists folio.language (DO-890 regression)', () => {
+    const storage = stubWindow();
+    initI18n(storage, 'en-US'); // app boot
+    setLocalePref('zh-CN'); // engine settings click (ui-panel.js:335)
+    expect(getLocale()).toBe('zh-CN'); // immediate effect
+    expect(storage.getItem(LANGUAGE_KEY)).toBe('zh-CN'); // persisted for refresh
+  });
+
+  it('getLocalePref without storage reads the persisted choice (panel re-open)', () => {
+    const storage = stubWindow();
+    storage.setItem(LANGUAGE_KEY, 'zh-CN');
+    expect(getLocalePref()).toBe('zh-CN'); // ui-panel.js:296
+  });
+
+  it('initI18n without storage restores the choice after a refresh', () => {
+    stubWindow();
+    setLocalePref('zh-CN'); // engine click (no storage)
+    expect(initI18n(undefined, 'en-US')).toBe('zh-CN'); // simulated refresh
   });
 });
 
