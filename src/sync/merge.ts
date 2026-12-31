@@ -90,7 +90,10 @@ export function mergeBookState(local: LocalBookState, remote: ServerBookState): 
   const settings = mergeLastWrite(local.settings, local.settingsAt, remote.settings, remoteSettingsAt);
   const reading = mergeLastWrite(local.readingState, local.readingAt, remote.readingState, remoteReadingAt);
 
-  const localBookmarks = (reading.value.bookmarks ?? []) as Bookmark[];
+  // Bookmarks are always a union across BOTH devices, independent of which side
+  // won the reading-document LWW. Taking them from the LWW winner (reading.value)
+  // would drop local-only bookmarks whenever the remote document is newer.
+  const localBookmarks = (local.readingState.bookmarks ?? []) as Bookmark[];
   const remoteBookmarks = (remote.readingState.bookmarks ?? []) as Bookmark[];
   const readingValue: ReadingState = {
     ...reading.value,
