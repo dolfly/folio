@@ -2,4 +2,6 @@
 fixtures/
 downloaded-backup.zip
 e2e-results.json
+read-aloud-results.json
+shots/
 __pycache__/
