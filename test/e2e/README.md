@@ -13,6 +13,12 @@
 `probe_nav.py`（8 例）：URL→引擎方向回归——warm hash 编辑开合书、history 前进/后退、
 阅读中直接换书、无效书 id 及恢复（`pendingTarget` 边界）。
 
+`cancel_race.py`（DO-881）：翻页预取主动取消回归——大图像型 PDF 冷开 + CPU 节流下快速连续翻页，
+断言控制台无 `cancelled` 告警、无 `rec.fails` 计数、落位跨页双页纹理渲染；同时插桩
+`renderPage` 拒绝计数证明 `cancelWhere` 确实触发过（否则「无告警」是空断言）。夹具
+`fixtures/big-images-<N>p.pdf` 运行时生成（N 由 `CANCEL_RACE_PAGES` 控制，默认 60）。
+`CANCEL_RACE_ROUNDS/THROTTLE/TURNS` 可调轮数/节流倍率/翻页数。
+
 `make_fixtures.py`：生成最小合法 TXT/EPUB/PDF 夹具（运行时生成，不入库）。
 
 ## 运行
@@ -23,6 +29,7 @@ python3 -m http.server 8901 -d dist &  # 任意静态服务器均可
 python3 test/e2e/make_fixtures.py      # 生成 fixtures/（在 test/e2e 下）
 python3 test/e2e/e2e.py                # 主套件，退出码即结论
 python3 test/e2e/probe_nav.py          # URL 镜像回归
+python3 test/e2e/cancel_race.py        # 预取取消告警回归（DO-881）
 ```
 
 环境变量 `FOLIO_E2E_BASE` 可改服务地址（默认 `http://localhost:8901`）。
