@@ -144,6 +144,7 @@ onBeforeUnmount(() => {
     <div class="cap">
       <button type="button" class="ib" id="type-btn" data-i="type" data-n="type.type" aria-pressed="false" hidden></button>
       <button type="button" class="ib" id="details-btn" data-i="info" data-n="details.aboutThisBook"></button>
+      <button type="button" class="ib" id="dict-btn" data-i="lexicon" data-n="dicts.dictionaries" aria-pressed="false"></button>
       <button type="button" class="ib" id="light-btn" data-n="room.lightAndRoom" aria-haspopup="true" aria-expanded="false"><span data-i="lamp"></span><span id="light-time"></span></button>
       <button type="button" class="ib s" id="add-btn" data-i="plus" data-n="shelf.addBooks" aria-haspopup="true" aria-expanded="false"></button>
       <BooksPanel ref="booksPanel" />
@@ -223,6 +224,7 @@ onBeforeUnmount(() => {
   </div>
 
   <div class="pop" id="picked" role="group" :aria-label="t('book.theseWords')" hidden tabindex="-1">
+    <button type="button" class="ib" data-act="lexicon" data-i="lexicon" data-n="dicts.lookItUp" hidden></button>
     <button type="button" class="ib" data-act="copy" data-i="copy" data-n="common.copy"></button>
     <button type="button" class="ib" data-mark="yellow"><i class="dot"></i></button>
     <button type="button" class="ib" data-mark="pink"><i class="dot"></i></button>
@@ -230,6 +232,9 @@ onBeforeUnmount(() => {
     <button type="button" class="ib" data-dye="none" data-i="trash" data-n="book.removeHighlight" hidden></button>
     <button type="button" class="ib" data-act="find" data-i="loupe" data-n="book.findInThisBook"></button>
   </div>
+
+  <div class="pop" id="lexicon-bar" role="group" :aria-label="t('dicts.dictionary')" hidden tabindex="-1"></div>
+  <div class="pop" id="dicts" role="group" :aria-label="t('dicts.dictionaries')" hidden tabindex="-1"></div>
 
   <textarea id="note-in" :aria-label="t('book.noteOnPage')" rows="1" autocapitalize="sentences" spellcheck="false" hidden></textarea>
   <i id="caret" aria-hidden="true" hidden></i>

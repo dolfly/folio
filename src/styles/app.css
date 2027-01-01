@@ -178,6 +178,7 @@ body[data-mode='reading'] .cap,
 .ib:active,
 .ib[aria-expanded='true'],
 #settings-btn[aria-pressed='true'],
+#dict-btn[aria-pressed='true'],
 #details-btn[aria-pressed='true'],
 #now-btn[aria-pressed='true'],
 #rb-mag[aria-pressed='true'],
@@ -266,6 +267,9 @@ body[data-mode='reading'] .cap,
   font-size: 14px;
   color: var(--text2);
   font-variant-numeric: tabular-nums;
+}
+#find-what .ring {
+  align-self: center;
 }
 body[data-mode='shelf'] #bar-name {
   background: none;
@@ -780,6 +784,107 @@ input[type='range']::-moz-range-thumb {
   height: 24px;
   border-radius: 12px;
   box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.2);
+}
+
+/* the sign of the dictionaries fills while one is fetched */
+#picked .comes svg {
+  opacity: 0.35;
+}
+#picked .comes {
+  position: relative;
+}
+#picked .comes::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: conic-gradient(var(--fg) calc(var(--at, 0) * 360deg), var(--fill2) 0);
+  mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+}
+/* dictionaries to choose from */
+#dicts {
+  display: grid;
+  justify-items: center;
+  width: max-content;
+  min-width: 230px;
+  max-width: min(400px, calc(100vw - 20px));
+  padding: 6px;
+  z-index: 14;
+}
+#dicts[hidden] {
+  display: none;
+}
+#dicts .rows {
+  margin: 0;
+  justify-self: stretch;
+}
+#dicts .rows small {
+  color: var(--text2);
+  white-space: nowrap;
+}
+#dicts .rows .w {
+  flex: 1;
+  padding: 4px 0;
+}
+#dicts .rows .w > b {
+  font-weight: 400;
+}
+#dicts .rows .state:empty {
+  display: none;
+}
+/* … and in the catalogue: one that is here can be thrown away; yours, and those there are */
+.cat li.has + li:not(.has) {
+  margin-top: 22px;
+}
+.cat li.has {
+  display: flex;
+  align-items: center;
+}
+.cat li.has > button:first-child {
+  flex: 1;
+}
+.cat .one {
+  color: var(--text2);
+}
+.cat .one .in {
+  opacity: 0;
+}
+.cat li.has > .one[aria-pressed='true'],
+.cat li.has > .one[aria-pressed='true'] svg {
+  color: var(--fg);
+  opacity: 1;
+}
+.cat .one[aria-pressed='true'] .in {
+  opacity: 1;
+}
+.cat li.has > .ib {
+  width: 44px;
+  min-height: 44px;
+  flex: none;
+  justify-content: center;
+}
+/* over the lexicon: other words a form may be of, and the way back */
+#lexicon-bar {
+  display: flex;
+  align-items: center;
+  padding: 0 3px;
+  border-radius: 23px;
+  z-index: 12;
+  --from: 5px;
+}
+#lexicon-bar[hidden] {
+  display: none;
+}
+#lexicon-bar [data-word] {
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 23px;
+  font: 400 18px/1 var(--serif);
+  color: var(--text2);
+}
+#lexicon-bar [data-word][aria-pressed='true'] {
+  color: var(--fg);
+  background: var(--fill2);
 }
 
 /* ------------------------------------------------------------------ typing on the page: a caret, and the field nobody sees */

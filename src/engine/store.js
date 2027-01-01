@@ -110,6 +110,7 @@ export const goneBooks = () => allBooks().then((all) => all.filter((m) => m.gone
 const commit = (t) => t.commit && t.commit();
 
 export function putBook(book) {
+  if (book.lent) return Promise.resolve(); // (the lexicon stands on no shelf)
   return tx(['books'], 'readwrite', (t) => {
     t.objectStore('books').put(book);
     commit(t);
@@ -150,6 +151,19 @@ export async function addBook(book, fileBlob, coverBlob, made = null) {
 
 export function getFile(id) {
   return tx(['files'], 'readonly', (t) => reqP(t.objectStore('files').get(id))).then((r) => r && r.blob);
+}
+
+/** A file that is no book of the shelf's (a dictionary's). */
+export function putDictFile(id, blob) {
+  return tx(['files'], 'readwrite', (t) => void t.objectStore('files').put({ id, blob }));
+}
+
+/** The names of the files that begin so (the dictionaries'). */
+export function fileKeys(prefix) {
+  return tx(['files'], 'readonly', (t) => reqP(t.objectStore('files').getAllKeys(IDBKeyRange.bound(prefix, prefix + '\uffff'))));
+}
+export function dropFiles(prefix) {
+  return tx(['files'], 'readwrite', (t) => void t.objectStore('files').delete(IDBKeyRange.bound(prefix, prefix + '\uffff')));
 }
 
 /** One book's record, or undefined. */
@@ -207,7 +221,9 @@ export function putCover(id, blob) {
 }
 
 /** Upsert the files record for a book (its PDF, source, or typeset map). */
-export function putFile(file) {
+export function putFile(file, blob) {
+  // (a dictionary's: id + blob, and nothing to tell the library-sync about)
+  if (blob !== undefined) return putDictFile(file, blob);
   return tx(['files'], 'readwrite', (t) => {
     t.objectStore('files').put(file);
     commit(t);
