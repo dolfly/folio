@@ -2,7 +2,7 @@
   "name": "Folio",
   "slug": "folio",
   "identifier": "com.dolfly.folio",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "buildCommand": "npm run build",
   "frontendDist": "dist",
   "devUrl": "http://localhost:5173",
