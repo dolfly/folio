@@ -207,12 +207,12 @@ func TestTOLegacyAndSyncCoexist(t *testing.T) {
 	}
 }
 
-// Tombstone visibility in the LEGACY list: ListBooksByUser does not filter
-// deleted_at, so a soft-deleted book still appears in GET /api/books and its
-// content stays downloadable until tombstone cleanup (a separate card). This
-// pins current behavior; the DO-888 review flags it as a candidate fix
-// (filter deleted_at IS NULL in the legacy list).
-func TestTOTombstoneVisibleInLegacyList(t *testing.T) {
+// Tombstone visibility in the LEGACY list: ListBooksByUser filters
+// deleted_at IS NULL (DO-886 fix b08182e), so a soft-deleted book leaves
+// GET /api/books; its content stays downloadable until tombstone cleanup
+// (a separate card). This pins the post-fix behavior: legacy list hides the
+// tombstoned book while the manifest still propagates the deletion.
+func TestTOTombstoneHiddenInLegacyList(t *testing.T) {
 	r := newTestServer(t)
 	_, reg := register(t, r, "alice", "password123")
 	id := toManifest(t, r, reg.Token, "b1", "Doomed")
@@ -229,8 +229,8 @@ func TestTOTombstoneVisibleInLegacyList(t *testing.T) {
 	w = doJSON(t, r, http.MethodGet, "/api/books", reg.Token, nil)
 	var ll legacyList
 	decodeBody(t, w, &ll)
-	if len(ll.Books) != 1 {
-		t.Fatalf("legacy list hides tombstoned book already? %+v", ll.Books)
+	if len(ll.Books) != 0 {
+		t.Fatalf("legacy list still shows tombstoned book? %+v", ll.Books)
 	}
 
 	w = doJSON(t, r, http.MethodGet, fmt.Sprintf("/api/books/%d/content", id), reg.Token, nil)
