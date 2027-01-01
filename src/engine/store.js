@@ -118,6 +118,11 @@ export function getFile(id) {
   return tx(['files'], 'readonly', (t) => reqP(t.objectStore('files').get(id))).then((r) => r && r.blob);
 }
 
+/** One book's record, or undefined. */
+export function getBook(id) {
+  return tx(['books'], 'readonly', (t) => reqP(t.objectStore('books').get(id)));
+}
+
 /** … with what it was made from, if it was made here. */
 export function getMade(id) {
   return tx(['files'], 'readonly', (t) => reqP(t.objectStore('files').get(id)));
@@ -157,6 +162,22 @@ export async function turnBook(book, marks) {
 
 export function getCover(id) {
   return tx(['covers'], 'readonly', (t) => reqP(t.objectStore('covers').get(id))).then((r) => r && r.blob);
+}
+
+/** The cover rendered at import (not the user's own). */
+export function putCover(id, blob) {
+  return tx(['covers'], 'readwrite', (t) => {
+    t.objectStore('covers').put({ id, blob });
+    commit(t);
+  });
+}
+
+/** Upsert the files record for a book (its PDF, source, or typeset map). */
+export function putFile(file) {
+  return tx(['files'], 'readwrite', (t) => {
+    t.objectStore('files').put(file);
+    commit(t);
+  });
 }
 
 /** The picture you put on a book yourself. */

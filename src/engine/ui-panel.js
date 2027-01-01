@@ -385,7 +385,7 @@ export class PanelUI {
     const row = (k, name) => slider({ k, min: 0, max: 1, step: 0.005, value: pos(k, s[k]), name, from: `<span>${name}</span>`, to: `<span data-v="${k}">${said(k)}</span>` }).replace('</span><span data-v', `<i style="left:calc(13px + (100% - 26px) * ${pos(k, own[k]).toFixed(4)})"></i></span><span data-v`);
     host.innerHTML = `<div class="papers" role="radiogroup" aria-label="${t('settings.paper')}">${all.map((k) => `<button type="button" role="radio" data-ptype="${k}" aria-checked="${k === s.type}"><span class="pic" style="${PAPER_ORDER.includes(k) ? tile('papers', PAPER_ORDER.indexOf(k), PAPER_ORDER.length) : tile('skins', SKIN_TILES.indexOf(k), SKIN_TILES.length).replace(/100%;/, 'auto;')}"></span><small>${t(PAPER_TYPES[k].label)}</small></button>`).join('')}
       <button type="button" class="ib" data-act="pe-reset" aria-label="${t('settings.asItCame', { label: t(PAPER_TYPES[s.type].label) })}" title="${t('settings.asItCame', { label: t(PAPER_TYPES[s.type].label) })}" style="justify-self:center;align-self:center">${ICON.reset}</button></div>
-      ${row('gsm', t('paper.weight'))}${row('surface', t('paper.tooth'))}${row('sheen', t('paper.sheen'))}${row('shade', t('paper.shade'))}${row('age', t('paper.age'))}${row('wear', t('paper.wear'))}`;
+      ${row('gsm', t('settings.weight'))}${row('surface', t('settings.tooth'))}${row('sheen', t('settings.sheen'))}${row('shade', t('settings.shade'))}${row('age', t('settings.age'))}${row('wear', t('settings.wear'))}`;
     host.querySelectorAll('input[type="range"]').forEach((f) => {
       const { k } = f.dataset;
       f.addEventListener('input', () => {
