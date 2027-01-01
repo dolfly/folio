@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"strconv"
@@ -177,6 +178,13 @@ func (s *Server) putBookManifest(c *gin.Context) {
 				return
 			}
 			if err == nil {
+				// The tombstone landed: drop the book's assets (S3 objects then
+				// metadata rows) best-effort. Object-delete failures are already
+				// logged and skipped inside deleteBookAssets, and a DB hiccup here
+				// must not turn a successful soft delete into a 500.
+				if aerr := s.deleteBookAssets(c, row.ID); aerr != nil {
+					log.Printf("putBookManifest: cleanup assets for book %d: %v", row.ID, aerr)
+				}
 				out = append(out, publicManifest(row))
 			}
 			continue

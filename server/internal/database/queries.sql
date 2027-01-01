@@ -85,6 +85,9 @@ RETURNING *;
 -- name: ListBookAssets :many
 SELECT * FROM book_assets WHERE book_id = ?1 ORDER BY revision DESC;
 
+-- name: DeleteBookAssets :exec
+DELETE FROM book_assets WHERE book_id = ?1;
+
 -- name: GetBookAssetLatest :one
 SELECT * FROM book_assets WHERE book_id = ?1 AND kind = ?2 ORDER BY revision DESC LIMIT 1;
 

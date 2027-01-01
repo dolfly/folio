@@ -25,6 +25,7 @@ type Querier interface {
 	GetBookState(ctx context.Context, bookID int64) (BookState, error)
 	UpsertBookState(ctx context.Context, arg UpsertBookStateParams) (BookState, error)
 	ListBookAssets(ctx context.Context, bookID int64) ([]BookAsset, error)
+	DeleteBookAssets(ctx context.Context, bookID int64) error
 	GetBookAssetLatest(ctx context.Context, arg GetBookAssetLatestParams) (BookAsset, error)
 	GetBookAsset(ctx context.Context, arg GetBookAssetParams) (BookAsset, error)
 	CreateBookAsset(ctx context.Context, arg CreateBookAssetParams) (BookAsset, error)

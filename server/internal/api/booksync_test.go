@@ -145,6 +145,49 @@ func TestManifestSoftDeleteTombstoneSurvives(t *testing.T) {
 	}
 }
 
+func TestManifestSoftDeleteCleansAssets(t *testing.T) {
+	r, objects := newTestServerWithStore(t)
+	_, reg := register(t, r, "alice", "password123")
+
+	w := putManifest(t, r, reg.Token, []manifestInput{{ClientBookID: "b1", Title: "Book"}})
+	var ml manifestListEnvelope
+	decodeBody(t, w, &ml)
+	id := ml.Books[0].ID
+
+	// Two asset revisions so the cleanup must drop every stored object.
+	uploadAsset(t, r, reg.Token, id, "original", "one")
+	uploadAsset(t, r, reg.Token, id, "cover", "cover-bytes")
+	if objects.count() != 2 {
+		t.Fatalf("objects before delete = %d, want 2", objects.count())
+	}
+
+	// Soft delete via the manifest.
+	w = putManifest(t, r, reg.Token, []manifestInput{{ClientBookID: "b1", Deleted: true}})
+	decodeBody(t, w, &ml)
+	if len(ml.Books) != 1 || ml.Books[0].DeletedAt == nil {
+		t.Fatalf("soft delete did not tombstone: %+v", ml.Books)
+	}
+
+	// book_assets rows are gone.
+	w = doJSON(t, r, http.MethodGet, fmt.Sprintf("/api/books/%d/assets", id), reg.Token, nil)
+	var al assetListEnvelope
+	decodeBody(t, w, &al)
+	if len(al.Assets) != 0 {
+		t.Fatalf("asset list after soft delete = %+v, want empty", al.Assets)
+	}
+
+	// The stored objects are gone too.
+	if objects.count() != 0 {
+		t.Fatalf("objects after soft delete = %d, want 0", objects.count())
+	}
+
+	// Repeating the delete is idempotent: no error, nothing resurrected.
+	w = putManifest(t, r, reg.Token, []manifestInput{{ClientBookID: "b1", Deleted: true}})
+	if w.Code != http.StatusOK {
+		t.Fatalf("repeat soft delete = %d (body %s), want 200", w.Code, w.Body.String())
+	}
+}
+
 func TestManifestValidation(t *testing.T) {
 	r := newTestServer(t)
 	_, reg := register(t, r, "alice", "password123")
@@ -334,7 +377,7 @@ func TestSyncEndpointsOwnershipIsolation(t *testing.T) {
 }
 
 func TestDeleteSyncBookTombstonesAndCleansAssets(t *testing.T) {
-	r := newTestServer(t)
+	r, objects := newTestServerWithStore(t)
 	_, reg := register(t, r, "alice", "password123")
 
 	// A sync-created book via the manifest, with an `original` asset (its bytes
@@ -357,6 +400,9 @@ func TestDeleteSyncBookTombstonesAndCleansAssets(t *testing.T) {
 
 	if w := uploadAsset(t, r, reg.Token, id, "original", "data"); w.Code != http.StatusCreated {
 		t.Fatalf("upload asset = %d (body %s)", w.Code, w.Body.String())
+	}
+	if objects.count() != 1 {
+		t.Fatalf("objects before delete = %d, want 1", objects.count())
 	}
 
 	// Deleting a sync book must succeed (204), not 500 on the empty s3_key.
@@ -382,9 +428,18 @@ func TestDeleteSyncBookTombstonesAndCleansAssets(t *testing.T) {
 		t.Fatalf("manifest after delete = %+v, want tombstone", ml.Books)
 	}
 
-	// The asset bytes were removed (the DB row stays, the object is gone).
+	// The asset bytes were removed, and so were the book_assets rows.
 	w = doJSON(t, r, http.MethodGet, fmt.Sprintf("/api/books/%d/assets/original", id), reg.Token, nil)
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("asset after delete = %d, want 404 (object cleaned up)", w.Code)
+	}
+	w = doJSON(t, r, http.MethodGet, fmt.Sprintf("/api/books/%d/assets", id), reg.Token, nil)
+	var al assetListEnvelope
+	decodeBody(t, w, &al)
+	if len(al.Assets) != 0 {
+		t.Fatalf("asset list after sync delete = %+v, want empty", al.Assets)
+	}
+	if objects.count() != 0 {
+		t.Fatalf("objects after sync delete = %d, want 0", objects.count())
 	}
 }
