@@ -29,6 +29,11 @@ export const DEFAULT_BASELINE = 'd973579d2fd72b6234d0f2ff2da7f64c4da2af53';
 export const UPSTREAM_URL = 'https://github.com/proclus381/folio.git';
 export const DEFAULT_TARGET = 'upstream/main';
 
+/** GitHub REST API base + upstream repo coordinates for open-PR tracking. */
+export const GITHUB_API = 'https://api.github.com';
+export const UPSTREAM_OWNER = 'proclus381';
+export const UPSTREAM_REPO = 'folio';
+
 /** File classification labels (mirrored in docs/upstream-sync.md). */
 export const CATEGORIES = {
   ENGINE_MODIFIED: '需移植-引擎层(修改)',
@@ -176,7 +181,7 @@ export function isTextAsset(path) {
 export function renderReport(model) {
   const {
     baseline, target, forkHead, commits, leftRight, insertions, deletions,
-    changes, warnings, dataAssets,
+    changes, warnings, dataAssets, openPrs, prError,
   } = model;
 
   const byCategory = new Map();
@@ -250,7 +255,93 @@ export function renderReport(model) {
     push('');
   }
 
+  if (openPrs !== undefined) {
+    push(renderOpenPrs(openPrs));
+    push('');
+  }
+  if (prError) {
+    push('## 开放 PR 抓取');
+    push('');
+    push(`⚠️ 抓取失败：${prError}（网络不通或 API 限流时可用 --no-prs 跳过）`);
+    push('');
+  }
+
   return lines.join('\n');
+}
+
+/** Fork-relevance notes for one open upstream PR (pure, unit-tested). */
+export function summarizePr(pr) {
+  const files = pr?.files ?? [];
+  const diverged = files.filter((f) => Object.prototype.hasOwnProperty.call(DIVERGED_PATHS, f));
+  const conflicts = files.filter((f) => HIGH_CONFLICT_PATHS.some((p) => f === p || f.startsWith(p)));
+  return { diverged, conflicts };
+}
+
+/** Render the open-PR watch section of the report (pure, unit-tested). */
+export function renderOpenPrs(prs) {
+  const lines = ['## 开放 PR（未并入 main，需逐条 triage）', ''];
+  if (!prs || prs.length === 0) {
+    lines.push('（无开放 PR）');
+    return lines.join('\n');
+  }
+  lines.push('| PR | 标题 | 作者 | head 分支 | 文件数 | 备注 |');
+  lines.push('| ---: | --- | --- | --- | ---: | --- |');
+  for (const pr of prs) {
+    const { diverged, conflicts } = summarizePr(pr);
+    const notes = [];
+    if (diverged.length) notes.push(`⚠️ 触及 fork 已改：\`${diverged.join('`, `')}\``);
+    if (conflicts.length) notes.push(`⚠️ 触及 fork 自有路径：\`${conflicts.join('`, `')}\``);
+    const title = String(pr.title ?? '').replace(/\|/g, '\\|').replace(/`/g, "'");
+    const changed = pr.changedFiles ?? (pr.files ? pr.files.length : '—');
+    lines.push(`| [#${pr.number}](${pr.url}) | ${title} | \`${pr.author}\` | \`${pr.headRef}\` | ${changed} | ${notes.join('；')} |`);
+  }
+  return lines.join('\n');
+}
+
+async function fetchJson(url) {
+  const res = await fetch(url, {
+    headers: { 'User-Agent': 'folio-upstream-diff', Accept: 'application/vnd.github+json' },
+  });
+  if (!res.ok) throw new Error(`GitHub API ${res.status}: ${url}`);
+  return res.json();
+}
+
+/**
+ * Fetch open upstream PRs (base `main`) plus each one's changed files.
+ * Public repo, unauthenticated GitHub REST: the list is one call, files are
+ * one call per PR. A per-PR failure only drops that PR's file list; a total
+ * failure (offline / rate-limited) is reported by the caller.
+ */
+export async function fetchOpenPrs({ owner = UPSTREAM_OWNER, repo = UPSTREAM_REPO, base = 'main' } = {}) {
+  const list = await fetchJson(
+    `${GITHUB_API}/repos/${owner}/${repo}/pulls?state=open&per_page=100`,
+  );
+  const open = list
+    .filter((p) => p.base?.ref === base)
+    .sort((a, b) => a.number - b.number);
+  const out = [];
+  for (const p of open) {
+    let files = null;
+    try {
+      const f = await fetchJson(
+        `${GITHUB_API}/repos/${owner}/${repo}/pulls/${p.number}/files?per_page=100`,
+      );
+      files = f.map((x) => x.filename);
+    } catch {
+      files = null;
+    }
+    out.push({
+      number: p.number,
+      title: p.title,
+      author: p.user?.login ?? 'unknown',
+      headRef: p.head?.ref ?? '',
+      draft: Boolean(p.draft),
+      url: p.html_url,
+      files,
+      changedFiles: files ? files.length : null,
+    });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -265,13 +356,14 @@ function git(args, root) {
 }
 
 function parseArgs(argv) {
-  const args = { baseline: null, target: DEFAULT_TARGET, write: false, fetch: true };
+  const args = { baseline: null, target: DEFAULT_TARGET, write: false, fetch: true, prs: true };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--baseline') args.baseline = argv[++i];
     else if (a === '--target') args.target = argv[++i];
     else if (a === '--write') args.write = true;
     else if (a === '--no-fetch') args.fetch = false;
+    else if (a === '--no-prs') args.prs = false;
     else if (a === '--help' || a === '-h') return { help: true };
   }
   return args;
@@ -301,16 +393,18 @@ if (isMain) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
-    console.log(`usage: node scripts/upstream-diff.mjs [--baseline <sha>] [--target <ref>] [--write] [--no-fetch]
+    console.log(`usage: node scripts/upstream-diff.mjs [--baseline <sha>] [--target <ref>] [--write] [--no-fetch] [--no-prs]
 
   --baseline <sha>  last upstream commit synced to (default: scripts/upstream-sync.state.json
                     then ${DEFAULT_BASELINE.slice(0, 7)}, the first-sync merge-base)
   --target <ref>    upstream ref to diff against (default: ${DEFAULT_TARGET})
   --write           also write the report to docs/sync-reports/YYYY-MM-DD-<sha>.md
   --no-fetch        skip fetching upstream (assume refs are current)
+  --no-prs          skip querying GitHub for open upstream PRs (offline / API rate limit)
 
-Read-only: ensures the upstream remote, fetches it, computes the diff and prints a
-Markdown report. Never changes tracked code, never commits, never merges.`);
+Read-only: ensures the upstream remote, fetches it, computes the diff, lists open
+upstream PRs (base main) and prints a Markdown report. Never changes tracked code,
+never commits, never merges.`);
     process.exit(0);
   }
 
@@ -400,9 +494,21 @@ Markdown report. Never changes tracked code, never commits, never merges.`);
     warnings.push({ kind: '大资产', message: `\`${a.path}\` 约 ${(a.bytes / 1_000_000).toFixed(1)} MB，评估是否进主包/SW 预缓存` });
   }
 
+  // Open upstream PRs (base main) not yet in the mirrored main — the report
+  // lists them so each sync round triages them alongside the merged commits.
+  let openPrs;
+  let prError = null;
+  if (args.prs) {
+    try {
+      openPrs = await fetchOpenPrs();
+    } catch (err) {
+      prError = err instanceof Error ? err.message : String(err);
+    }
+  }
+
   const report = renderReport({
     baseline, target, forkHead, commits, leftRight, insertions, deletions,
-    changes: classified, warnings, dataAssets,
+    changes: classified, warnings, dataAssets, openPrs, prError,
   });
 
   console.log(report);

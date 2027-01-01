@@ -8,7 +8,9 @@ import {
   mapUpstreamPath,
   normalizeUrl,
   parseNameStatus,
+  renderOpenPrs,
   renderReport,
+  summarizePr,
 } from '../scripts/upstream-diff.mjs';
 
 /**
@@ -155,6 +157,69 @@ describe('isTextAsset', () => {
     expect(isTextAsset('assets/about/about.txt')).toBe(true);
     expect(isTextAsset('desktop/releases/1.0.5.md')).toBe(true);
     expect(isTextAsset('assets/ui/tables.webp')).toBe(false);
+  });
+});
+
+describe('summarizePr', () => {
+  it('flags PR files that touch fork-diverged paths', () => {
+    const { diverged } = summarizePr({ files: ['js/main.js', 'js/shelf.js'] });
+    expect(diverged).toEqual(['js/main.js']);
+  });
+
+  it('flags PR files that touch fork-owned high-conflict paths', () => {
+    const { conflicts } = summarizePr({ files: ['js/shelf.js', 'package.json'] });
+    expect(conflicts).toEqual(['package.json']);
+  });
+
+  it('stays silent for ordinary engine-only PRs', () => {
+    expect(summarizePr({ files: ['js/text.js', 'js/type/rtl.js'] })).toEqual({
+      diverged: [],
+      conflicts: [],
+    });
+  });
+
+  it('tolerates a missing file list', () => {
+    expect(summarizePr({ number: 1, title: 'x' })).toEqual({ diverged: [], conflicts: [] });
+  });
+});
+
+describe('renderOpenPrs', () => {
+  const prs = [
+    {
+      number: 9,
+      title: 'Chinese and Japanese text',
+      author: 'ailuckly',
+      headRef: 'fix/cjk-export-backup',
+      url: 'https://github.com/proclus381/folio/pull/9',
+      files: ['js/text.js'],
+      changedFiles: 1,
+    },
+    {
+      number: 44,
+      title: 'add sound effects and zoom',
+      author: 'RevelioX',
+      headRef: 'feat/audio&zoom',
+      url: 'https://github.com/proclus381/folio/pull/44',
+      files: ['js/main.js', 'sw.js'],
+      changedFiles: 2,
+    },
+  ];
+
+  it('renders one row per PR with the fork-relevance note', () => {
+    const md = renderOpenPrs(prs);
+    expect(md).toContain('开放 PR');
+    expect(md).toContain('[#9](https://github.com/proclus381/folio/pull/9)');
+    expect(md).toContain('Chinese and Japanese text');
+    expect(md).toContain('触及 fork 已改：`js/main.js`, `sw.js`');
+  });
+
+  it('escapes a pipe inside a title', () => {
+    const md = renderOpenPrs([{ ...prs[0], title: 'a | b' }]);
+    expect(md).toContain('a \\| b');
+  });
+
+  it('renders an empty list as a no-open-PR note', () => {
+    expect(renderOpenPrs([])).toContain('（无开放 PR）');
   });
 });
 
