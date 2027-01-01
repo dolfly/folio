@@ -30,6 +30,7 @@ export interface LocalBook {
   title?: string;
   author?: string;
   pages?: number;
+  aspect?: number;
   size?: number;
   fileName?: string;
   addedAt?: number;
@@ -171,6 +172,59 @@ function mimeOfSource(srcName?: string): string {
   return 'application/pdf';
 }
 
+/** Decode a raster cover blob's pixel dimensions, for a pulled book's page aspect. */
+async function blobDimensions(blob: Blob): Promise<{ width: number; height: number } | null> {
+  try {
+    if (typeof createImageBitmap === 'function') {
+      const bmp = await createImageBitmap(blob);
+      const dims = { width: bmp.width, height: bmp.height };
+      bmp.close();
+      return dims.width > 0 && dims.height > 0 ? dims : null;
+    }
+    const url = URL.createObjectURL(blob);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const i = new Image();
+        i.onload = () => resolve(i);
+        i.onerror = () => reject(new Error('image decode failed'));
+        i.src = url;
+      });
+      return img.naturalWidth > 0 && img.naturalHeight > 0 ? { width: img.naturalWidth, height: img.naturalHeight } : null;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  } catch {
+    return null;
+  }
+}
+
+/** A pulled book's page count: the full text's length, else the PDF's own count. */
+async function derivePageCount(id: string): Promise<number | undefined> {
+  const full = await textstore.getText(id);
+  if (full && full.length) return full.length;
+  const made = (await store.getMade(id)) as MadeFile | undefined;
+  if (!made?.blob) return undefined;
+  try {
+    const { openPdf } = await import('../engine/pdfdoc');
+    const doc = await openPdf(await made.blob.arrayBuffer());
+    try {
+      return doc.numPages;
+    } finally {
+      if (doc && typeof doc.destroy === 'function') doc.destroy();
+    }
+  } catch {
+    return undefined;
+  }
+}
+
+/** A pulled book's page aspect, from its rendered cover (always 1024px wide). */
+async function deriveAspect(id: string): Promise<number | undefined> {
+  const cover = await store.getCover(id);
+  if (!cover) return undefined;
+  const dims = await blobDimensions(cover);
+  return dims ? dims.width / dims.height : undefined;
+}
+
 /**
  * Build the production adapter. A book pulled onto a fresh device has no book
  * record when `writeState`/`writeAsset` run (the engine writes state first,
@@ -186,7 +240,7 @@ export function createIndexedDbSyncAdapter(): SyncAdapter {
     let fingerprint = book.fingerprint;
     if (!fingerprint && blob) {
       fingerprint = await fingerprintBlob(blob);
-      await store.putBook({ ...book, fingerprint });
+      await store.suppressLibraryChange(() => store.putBook({ ...book, fingerprint }));
     }
     return {
       clientBookId: book.id,
@@ -258,33 +312,35 @@ export function createIndexedDbSyncAdapter(): SyncAdapter {
     },
 
     async writeAsset(id, kind, blob) {
-      switch (kind) {
-        case 'converted_pdf': {
-          const made = ((await store.getMade(id)) as MadeFile | undefined) ?? { id };
-          await store.putFile({ ...made, id, blob });
-          break;
+      await store.suppressLibraryChange(async () => {
+        switch (kind) {
+          case 'converted_pdf': {
+            const made = ((await store.getMade(id)) as MadeFile | undefined) ?? { id };
+            await store.putFile({ ...made, id, blob });
+            break;
+          }
+          case 'original': {
+            const made = ((await store.getMade(id)) as MadeFile | undefined) ?? { id };
+            if (await isPdfBlob(blob)) await store.putFile({ ...made, id, blob });
+            else await store.putFile({ ...made, id, src: blob, srcName: made.srcName ?? 'source.txt' });
+            break;
+          }
+          case 'typeset_map': {
+            const made = ((await store.getMade(id)) as MadeFile | undefined) ?? { id };
+            await store.putFile({ ...made, id, map: readTypesetMap(await blob.text()) });
+            break;
+          }
+          case 'cover':
+            await store.putCover(id, blob);
+            break;
+          case 'own_cover':
+            await store.putOwnCover(id, blob);
+            break;
+          case 'full_text':
+            await textstore.putText(id, JSON.parse(await blob.text()));
+            break;
         }
-        case 'original': {
-          const made = ((await store.getMade(id)) as MadeFile | undefined) ?? { id };
-          if (await isPdfBlob(blob)) await store.putFile({ ...made, id, blob });
-          else await store.putFile({ ...made, id, src: blob, srcName: made.srcName ?? 'source.txt' });
-          break;
-        }
-        case 'typeset_map': {
-          const made = ((await store.getMade(id)) as MadeFile | undefined) ?? { id };
-          await store.putFile({ ...made, id, map: readTypesetMap(await blob.text()) });
-          break;
-        }
-        case 'cover':
-          await store.putCover(id, blob);
-          break;
-        case 'own_cover':
-          await store.putOwnCover(id, blob);
-          break;
-        case 'full_text':
-          await textstore.putText(id, JSON.parse(await blob.text()));
-          break;
-      }
+      });
     },
 
     async readLocalState(id) {
@@ -309,20 +365,29 @@ export function createIndexedDbSyncAdapter(): SyncAdapter {
         syncedAt: serverTimeMs(manifest.updatedAt) || Date.now(),
       };
       if (!book) next.addedAt = next.addedAt ?? Date.now();
-      await store.putBook(next);
+      // The manifest carries no page count/aspect, and a pulled book has no
+      // local record of them yet: derive from the assets already written
+      // (full_text length, cover dimensions, the PDF itself) so the shelf can
+      // build its model and the book opens (DO-886 B2). Reads happen outside
+      // the suppression window so a concurrent user edit still notifies.
+      if (!next.pages) next.pages = await derivePageCount(manifest.clientBookId);
+      if (!next.aspect) next.aspect = (await deriveAspect(manifest.clientBookId)) ?? 0.7;
+      await store.suppressLibraryChange(() => store.putBook(next));
     },
 
     async writeState(id, state) {
-      const marks = annotationsToMarks(state.annotations);
-      for (const [page, strokes] of marks) await store.putMarks(id, page, strokes);
-      const book = (await store.getBook(id)) as LocalBook | undefined;
-      if (book) await store.putBook(applyState(book, state));
-      else pendingState.set(id, state);
+      await store.suppressLibraryChange(async () => {
+        const marks = annotationsToMarks(state.annotations);
+        for (const [page, strokes] of marks) await store.putMarks(id, page, strokes);
+        const book = (await store.getBook(id)) as LocalBook | undefined;
+        if (book) await store.putBook(applyState(book, state));
+        else pendingState.set(id, state);
+      });
     },
 
     async removeBook(id) {
       pendingState.delete(id);
-      await store.deleteBook(id);
+      await store.suppressLibraryChange(() => store.deleteBook(id));
     },
   };
 }

@@ -62,6 +62,36 @@ const reqP = (req) =>
     req.onerror = () => reject(req.error);
   });
 
+// Library change notification. The sync wiring (src/main.ts) subscribes so a
+// book added / edited / read in-session schedules a sync without a reload. The
+// sync adapter runs its pull write-back inside suppressLibraryChange so that
+// pulling remote books never re-triggers a sync (no push/pull loop).
+const changeWatchers = new Set();
+export function onLibraryChange(fn) {
+  changeWatchers.add(fn);
+  return () => changeWatchers.delete(fn);
+}
+let changeSuppress = 0;
+export function suppressLibraryChange(fn) {
+  changeSuppress++;
+  const result = fn();
+  if (result && typeof result.then === 'function') {
+    return Promise.resolve(result).finally(() => {
+      changeSuppress--;
+    });
+  }
+  changeSuppress--;
+  return result;
+}
+export function notifyLibraryChange() {
+  if (changeSuppress) return;
+  for (const fn of changeWatchers) {
+    try {
+      fn();
+    } catch {}
+  }
+}
+
 export async function persist() {
   try {
     if (navigator.storage && navigator.storage.persist) return await navigator.storage.persist();
@@ -83,7 +113,7 @@ export function putBook(book) {
   return tx(['books'], 'readwrite', (t) => {
     t.objectStore('books').put(book);
     commit(t);
-  });
+  }).then(notifyLibraryChange);
 }
 
 /** Save several books in one transaction. */
@@ -92,7 +122,7 @@ export function putBooks(books) {
   return tx(['books'], 'readwrite', (t) => {
     const s = t.objectStore('books');
     for (const b of books) s.put(b);
-  });
+  }).then(notifyLibraryChange);
 }
 
 /** made: { src, srcName, map }, for a book made here. */
@@ -104,13 +134,17 @@ export async function addBook(book, fileBlob, coverBlob, made = null) {
       if (coverBlob) t.objectStore('covers').put({ id: book.id, blob: coverBlob });
     });
   try {
-    return await add();
+    const added = await add();
+    notifyLibraryChange();
+    return added;
   } catch (err) {
     // no room left: what lies in the bin makes some
     const gone = err && err.name === 'QuotaExceededError' ? await goneBooks() : [];
     if (!gone.length) throw err;
     for (const m of gone) await deleteBook(m.id);
-    return add();
+    const added = await add();
+    notifyLibraryChange();
+    return added;
   }
 }
 
@@ -143,7 +177,7 @@ export async function resetBook(book, fileBlob, made, marks = null, coverBlob = 
     for (const k of keys) m.delete(k);
     if (marks) for (const [page, strokes] of marks) if (strokes.length) m.put({ key: `${book.id}|${page}`, bookId: book.id, page, strokes });
     commit(t);
-  });
+  }).then(notifyLibraryChange);
 }
 
 /** The same PDF, read from its other end: its places, and its marks for the pages as they are called now. */
@@ -157,7 +191,7 @@ export async function turnBook(book, marks) {
     for (const k of keys) m.delete(k);
     for (const [page, strokes] of marks) if (strokes.length) m.put({ key: `${book.id}|${page}`, bookId: book.id, page, strokes });
     commit(t);
-  });
+  }).then(notifyLibraryChange);
 }
 
 export function getCover(id) {
@@ -169,7 +203,7 @@ export function putCover(id, blob) {
   return tx(['covers'], 'readwrite', (t) => {
     t.objectStore('covers').put({ id, blob });
     commit(t);
-  });
+  }).then(notifyLibraryChange);
 }
 
 /** Upsert the files record for a book (its PDF, source, or typeset map). */
@@ -177,7 +211,7 @@ export function putFile(file) {
   return tx(['files'], 'readwrite', (t) => {
     t.objectStore('files').put(file);
     commit(t);
-  });
+  }).then(notifyLibraryChange);
 }
 
 /** The picture you put on a book yourself. */
@@ -186,7 +220,7 @@ export function putOwnCover(id, blob) {
   return tx(['covers'], 'readwrite', (t) => {
     t.objectStore('covers').put({ id: `${id}|own`, blob });
     commit(t);
-  });
+  }).then(notifyLibraryChange);
 }
 
 export async function deleteBook(id) {
@@ -202,7 +236,7 @@ export async function deleteBook(id) {
     t.objectStore('covers').delete(`${id}|own`);
     const m = t.objectStore('marks');
     for (const k of keys) m.delete(k);
-  });
+  }).then(notifyLibraryChange);
 }
 
 export async function getMarks(bookId) {
@@ -221,7 +255,7 @@ export function putMarks(bookId, page, strokes) {
     if (!strokes || !strokes.length) s.delete(key);
     else s.put({ key, bookId, page, strokes });
     commit(t);
-  });
+  }).then(notifyLibraryChange);
 }
 
 /** How many pages of each book carry marks: Map(bookId → count). Keys only, so it stays cheap. */

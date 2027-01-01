@@ -6,6 +6,7 @@ import { apiBase } from './api/client';
 import { createBookSyncClient } from './api/book-sync';
 import { BookSyncEngine, CONTENT_ASSET_KINDS } from './sync/engine';
 import { createIndexedDbSyncAdapter } from './sync/indexeddb-adapter';
+import { onLibraryChange } from './engine/store.js';
 import { useAuthStore } from './stores/auth';
 import { canSync, useCloudSyncStore } from './stores/cloudSync';
 import { watchSettings } from './api/sync-watch';
@@ -69,6 +70,19 @@ const syncBooks = () => {
 // Cold start, then again whenever the switch flips on or a session is restored.
 syncBooks();
 watch(() => [cloud.enabled, auth.isLoggedIn] as const, () => syncBooks());
+
+// In-session changes (a book added/edited, a page read, a mark drawn) also
+// sync — debounced — without waiting for the next cold start (DO-886 B3). The
+// adapter suppresses its own pull write-back, so this never re-triggers a
+// pull/push loop.
+let bookSyncTimer: ReturnType<typeof setTimeout> | undefined;
+onLibraryChange(() => {
+  if (bookSyncTimer) clearTimeout(bookSyncTimer);
+  bookSyncTimer = setTimeout(() => {
+    bookSyncTimer = undefined;
+    syncBooks();
+  }, 800);
+});
 
 app.mount('#app');
 
