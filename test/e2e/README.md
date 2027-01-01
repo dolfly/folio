@@ -64,3 +64,20 @@ python3 test/e2e/book_sync_dual_profile.py                # 退出码 0/1/2 = �
 毒化应用自身的 `onupgradeneeded` 建表路径。登录后应用可能因设置「pull」自刷新，等待登录态要盯
 localStorage 会话而非 DOM。书架是 WebGL 非 DOM，翻页/开书走 `window.folio` 引擎句柄，
 设置/开关/登录/导入走真实点击。
+
+## D1/R2/R3/R4 验收探针（DO-886 第三轮，TO 维护）
+
+`cloud_bookshelf_readaloud_probe.py`：与双 profile 套件同一环境（真实后端 + 临时桶 + `dist/`）。
+覆盖：R4 添加菜单「云端书柜」入口（同步关时隐藏、开时显示、头部旧入口移除）、本地添加自动上云、
+云端书柜列表/取回/删除（含原生 confirm）、**一本书在云柜只出现一行（legacy/sync 去重）**、
+R2 朗读按钮两态图标（默认 readOff、会话中 read、停止还原）、R3「云端兜底」两态云图标
+（aria-pressed + 斜杠态、无文字标签）、D1 空音频不崩（含 `createBuffer(…,0,…)` 在本浏览器
+抛错的机制证明）、构建产物 `index.html` 同时保留统计 `script.js` 与记录器 `recorder.js`。
+
+```bash
+python3 test/e2e/cloud_bookshelf_readaloud_probe.py   # 环境变量与双 profile 套件相同
+```
+
+说明：TTS 云端链路用 `page.route` mock（`/api/tts/*`）；精确 0 帧 edge-tts 分块无法在本地合成
+（decodeAudioData 对 0 数据 WAV/裸 MP3 头一律 EncodingError），该路径以单测 + 机制证明 +
+失败面无未捕获异常覆盖，生产长稳朗读归 PO 回归。删除用原生 `window.confirm`，探针自动 accept。
