@@ -6,6 +6,7 @@ export const enUS = {
   common: {
     books: { one: '{n} book', other: '{n} books' },
     close: 'Close',
+    back: 'Back',
     clear: 'Clear',
     save: 'Save',
     keep: 'Keep it',
@@ -34,6 +35,7 @@ export const enUS = {
     contentsAndNotes: 'Contents and notes',
     searchInThisBook: 'Search in this book',
     searchYourBooks: 'Search your books',
+    searchInThisDictionary: 'Search in this dictionary',
     pagesAndTools: 'Pages and tools',
     previousPage: 'Previous page',
     nextPage: 'Next page',
@@ -265,6 +267,10 @@ export const enUS = {
     searchFreeLibraries: 'Search free libraries',
     library: 'Library',
     language: 'Language',
+    author: 'Author',
+    subject: 'Subject',
+    period: 'Period',
+    filters: 'Filters',
     ancientGreek: 'Ancient Greek',
     greek: 'Greek',
     fetchingIt: 'Fetching it',
@@ -272,6 +278,19 @@ export const enUS = {
     fetchIt: 'Fetch it',
     notToBeHad: 'Not to be had: {title}',
     titleStatus: '{title}: {status}',
+  },
+
+  // The dictionaries (lexicon): their button and panel, and the small bar over a dictionary.
+  dicts: {
+    dictionaries: 'Dictionaries',
+    dictionary: 'Dictionary',
+    lookUpAWord: 'Look up a word',
+    lookItUp: 'Look it up',
+    allDictionaries: 'All dictionaries',
+    noDictionaryForScript: 'No dictionary for this script',
+    lookWordsUpInThisOne: 'Look words up in this one',
+    removeDict: 'Remove {label}',
+    anotherDictionary: 'Another dictionary',
   },
 
   // The light-and-room panel.

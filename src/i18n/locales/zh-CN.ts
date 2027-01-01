@@ -7,6 +7,7 @@ export const zhCN: Messages = {
   common: {
     books: { one: '{n} 本书', other: '{n} 本书' },
     close: '关闭',
+    back: '返回',
     clear: '清除',
     save: '保存',
     keep: '保留',
@@ -34,6 +35,7 @@ export const zhCN: Messages = {
     contentsAndNotes: '目录与笔记',
     searchInThisBook: '在这本书中搜索',
     searchYourBooks: '搜索你的书籍',
+    searchInThisDictionary: '在这部词典中搜索',
     pagesAndTools: '页码与工具',
     previousPage: '上一页',
     nextPage: '下一页',
@@ -253,6 +255,10 @@ export const zhCN: Messages = {
     searchFreeLibraries: '搜索免费图书馆',
     library: '图书馆',
     language: '语言',
+    author: '作者',
+    subject: '主题',
+    period: '时期',
+    filters: '筛选',
     ancientGreek: '古希腊语',
     greek: '希腊语',
     fetchingIt: '正在获取',
@@ -260,6 +266,19 @@ export const zhCN: Messages = {
     fetchIt: '获取',
     notToBeHad: '无法获取：{title}',
     titleStatus: '{title}：{status}',
+  },
+
+  // 词典（lexicon）：其按钮与面板，以及词典上方的工具栏。
+  dicts: {
+    dictionaries: '词典',
+    dictionary: '词典',
+    lookUpAWord: '查一个词',
+    lookItUp: '查一下',
+    allDictionaries: '全部词典',
+    noDictionaryForScript: '没有这种文字的词典',
+    lookWordsUpInThisOne: '在这部词典里查词',
+    removeDict: '移除 {label}',
+    anotherDictionary: '另一部词典',
   },
 
   room: {

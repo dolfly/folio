@@ -45,7 +45,9 @@ export class ShelfUI {
   }
 
   toggleAddMenu(force) {
-    if (this.pop('add-menu', force)) this.placePop();
+    if (!this.pop('add-menu', force)) return;
+    this.placePop();
+    this.warmCatalogue().catch(() => {});
   }
 
   setSortLabel(label) {
