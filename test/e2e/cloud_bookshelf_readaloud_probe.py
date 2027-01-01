@@ -115,7 +115,7 @@ def main():
         page.keyboard.press("Escape")
         page.wait_for_timeout(300)
 
-        # ---- R4d: local add auto-uploads (legacy POST /api/books) when canSync
+        # ---- R4d: local add reaches the cloud via the sync push only (D2: no legacy duplicate upload)
         api_log.clear()
         page.set_input_files("#file-input", TXT)
         t0 = time.time()
@@ -127,14 +127,31 @@ def main():
                 break
             time.sleep(1.5)
         rec("A1 book imported locally", book_id is not None, f"id={book_id}")
-        up_ok, t1 = False, time.time()
-        while time.time() - t1 < 40:
-            if any(m == "POST" and u.startswith("/api/books") and "sync" not in u for (m, u) in api_log):
-                up_ok = True
+        push_ok, legacy_posts, t1 = False, [], time.time()
+        while time.time() - t1 < 60:
+            # server truth: the sync-created row is visible in the cloud bookshelf list
+            n = page.evaluate("""async () => {
+                const k = Object.keys(localStorage).find(k => /token|session|auth/i.test(k));
+                if (!k) return -1;
+                let tok = null;
+                try { const v = JSON.parse(localStorage.getItem(k)); tok = v.token || v.accessToken || (typeof v === 'string' ? v : null); } catch { tok = localStorage.getItem(k); }
+                if (!tok) return -1;
+                const r = await fetch('/api/books', { headers: { Authorization: 'Bearer ' + tok } });
+                if (!r.ok) return -1;
+                const d = await r.json();
+                return (d.books || []).length;
+            }""")
+            if n and n >= 1:
+                push_ok = True
+            for (m, u) in api_log:
+                if m == "POST" and u.startswith("/api/books") and "sync" not in u:
+                    legacy_posts.append(u)
+            if push_ok:
                 break
-            time.sleep(1)
-        rec("R4d local add auto-uploads to cloud bookshelf (legacy POST /api/books)", up_ok,
-            "; ".join(f"{m} {u}" for m, u in api_log if "books" in u)[:160])
+            time.sleep(3)
+        rec("R4d local add reaches the cloud bookshelf without reload (sync-created row visible server-side)", push_ok, f"elapsed<60s")
+        rec("R4d2 no legacy duplicate upload (D2 fix: sync push is the only upload path)", not legacy_posts,
+            f"legacy POSTs={legacy_posts}")
 
         # ---- R4e: cloud bookshelf modal: list + Retrieve/Delete, no upload/edit
         page.click("#add-btn")
