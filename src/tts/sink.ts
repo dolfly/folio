@@ -18,6 +18,10 @@ export class WebAudioSink implements Sink {
   }
 
   play(audio: Float32Array, when: number): PlaybackHandle {
+    // A 0-frame segment (an empty or failed TTS chunk) must not reach
+    // createBuffer, which throws on a zero length (DO-886 D1). Return a
+    // zero-duration handle so the player advances without an error.
+    if (audio.length === 0) return { durationSec: 0, stop: () => {} };
     const buffer = this.ctx.createBuffer(1, audio.length, this.ctx.sampleRate);
     buffer.getChannelData(0).set(audio);
     const source = this.ctx.createBufferSource();

@@ -29,7 +29,7 @@ RETURNING *;
 SELECT * FROM books WHERE id = ?1 AND user_id = ?2;
 
 -- name: ListBooksByUser :many
-SELECT * FROM books WHERE user_id = ?1 ORDER BY id DESC;
+SELECT * FROM books WHERE user_id = ?1 AND deleted_at IS NULL ORDER BY id DESC;
 
 -- name: UpdateBookMeta :one
 UPDATE books

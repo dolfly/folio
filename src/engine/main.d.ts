@@ -78,6 +78,8 @@ export interface FolioApp {
    * renders as a placeholder inside Settings (DO-887).
    */
   onPanelModeChange?: (mode: string | null) => void;
+  /** Close any open popover (the add-book menu, arrange, light, goto). */
+  closePopovers(): void;
 }
 
 /** Build and start the WebGL bookshelf/reader, and wire the DOM. Resolves once the library is loaded. */

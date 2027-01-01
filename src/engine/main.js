@@ -846,6 +846,11 @@ class App {
     this.shelf.selectById(id);
   }
 
+  /** Close any open popover (the add-book menu, arrange, light, goto). */
+  closePopovers() {
+    this.ui?.closePopovers();
+  }
+
   openSelected() {
     if (this.reader.isOpen || !this.shelf.entries.length) return;
     const i = this.shelf.front;

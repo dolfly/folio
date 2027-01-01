@@ -134,7 +134,7 @@ func (q *Queries) CreateBook(ctx context.Context, arg CreateBookParams) (Book, e
 }
 
 const getBookByIDForUser = `-- name: GetBookByIDForUser :one
-SELECT id, user_id, title, author, filename, mime_type, size_bytes, s3_key, created_at, updated_at FROM books WHERE id = ?1 AND user_id = ?2
+SELECT id, user_id, title, author, filename, mime_type, size_bytes, s3_key, created_at, updated_at, client_book_id, fingerprint, source, sync_state, deleted_at FROM books WHERE id = ?1 AND user_id = ?2
 `
 
 type GetBookByIDForUserParams struct {
@@ -156,12 +156,17 @@ func (q *Queries) GetBookByIDForUser(ctx context.Context, arg GetBookByIDForUser
 		&i.S3Key,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ClientBookID,
+		&i.Fingerprint,
+		&i.Source,
+		&i.SyncState,
+		&i.DeletedAt,
 	)
 	return i, err
 }
 
 const listBooksByUser = `-- name: ListBooksByUser :many
-SELECT id, user_id, title, author, filename, mime_type, size_bytes, s3_key, created_at, updated_at FROM books WHERE user_id = ?1 ORDER BY id DESC
+SELECT id, user_id, title, author, filename, mime_type, size_bytes, s3_key, created_at, updated_at, client_book_id, fingerprint, source, sync_state, deleted_at FROM books WHERE user_id = ?1 AND deleted_at IS NULL ORDER BY id DESC
 `
 
 func (q *Queries) ListBooksByUser(ctx context.Context, userID int64) ([]Book, error) {
@@ -184,6 +189,11 @@ func (q *Queries) ListBooksByUser(ctx context.Context, userID int64) ([]Book, er
 			&i.S3Key,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ClientBookID,
+			&i.Fingerprint,
+			&i.Source,
+			&i.SyncState,
+			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}

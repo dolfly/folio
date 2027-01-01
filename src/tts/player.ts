@@ -172,6 +172,13 @@ export class Player {
       return;
     }
     this.count += 1;
+    // Skip a sentence whose audio is empty (a failed/empty TTS chunk): a real
+    // sink would throw on createBuffer(…, 0, …). Treat it as already finished
+    // and advance, so one bad segment neither crashes nor ends the book.
+    if (sentence.audio.length === 0) {
+      this.begin();
+      return;
+    }
     const when = this.sink.currentTime + LEAD;
     let handle: PlaybackHandle;
     try {
@@ -236,6 +243,13 @@ export class Player {
     const rate = this.sink.sampleRate;
     const offset = Math.max(0, Math.floor(this.pausedElapsed * rate));
     const remaining = sentence.audio.subarray(offset);
+    if (remaining.length === 0) {
+      // Paused at the very end: nothing left to sound — advance instead of
+      // scheduling an empty buffer.
+      this.current = null;
+      this.begin();
+      return;
+    }
     const when = this.sink.currentTime + LEAD;
     let handle: PlaybackHandle;
     try {

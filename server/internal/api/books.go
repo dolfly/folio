@@ -216,7 +216,9 @@ func (s *Server) updateBook(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"book": publicBook(updated)})
 }
 
-// deleteBook removes a book's metadata row and its S3 object.
+// deleteBook removes a book. A legacy upload deletes its S3 object and row; a
+// sync-created book (client_book_id set) is soft-deleted with a tombstone so
+// other devices learn of the deletion, and its asset bytes are cleaned up.
 //
 //	DELETE /api/books/:id
 func (s *Server) deleteBook(c *gin.Context) {
@@ -227,6 +229,25 @@ func (s *Server) deleteBook(c *gin.Context) {
 	}
 	book, ok := s.ownedBook(c, userID)
 	if !ok {
+		return
+	}
+
+	// A sync-created book stores its bytes as book_assets (s3_key is empty), so
+	// the legacy "delete the s3_key object" path does not apply. Tombstone it and
+	// drop the asset objects instead; the manifest still carries the tombstone so
+	// other devices remove it too.
+	if book.ClientBookID != "" {
+		if err := s.deleteBookAssets(c, book.ID); err != nil {
+			writeError(c, http.StatusInternalServerError, "internal", "failed to remove book files")
+			return
+		}
+		if _, err := s.store.SoftDeleteBookByClientID(c.Request.Context(), store.SoftDeleteBookByClientIDParams{
+			UserID: userID, ClientBookID: book.ClientBookID,
+		}); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			writeError(c, http.StatusInternalServerError, "internal", "failed to delete book")
+			return
+		}
+		c.Status(http.StatusNoContent)
 		return
 	}
 
@@ -241,6 +262,25 @@ func (s *Server) deleteBook(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+// deleteBookAssets removes every stored asset object of a book (the bytes live
+// under book_assets for sync-created books). Deleting a missing object is a
+// no-op at the storage layer, so this is safe to call again.
+func (s *Server) deleteBookAssets(c *gin.Context, bookID int64) error {
+	assets, err := s.store.ListBookAssets(c.Request.Context(), bookID)
+	if err != nil {
+		return err
+	}
+	for _, a := range assets {
+		if a.S3Key == "" {
+			continue
+		}
+		if err := s.objects.Delete(c.Request.Context(), a.S3Key); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // downloadBook streams a book's file bytes back to the client. The bytes are
