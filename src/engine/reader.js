@@ -231,17 +231,9 @@ export class Reader {
       this.heavy = true;
       this.prefetchSpread(this.sTarget, 0); // (those there are, already)
     });
-    Promise.all([store.getFile(this.meta.id), known])
-      .then(([blob]) => {
-        if (!blob) throw new Error(t('messages.pdfMissing'));
-        return Promise.all([blob.arrayBuffer().then((buf) => openBookPdf(buf, this.meta)), Painter.hire(blob, this.meta)]);
-      })
-      .then(([doc, painter]) => {
-        if (!this.active || this.visit !== visit) {
-          doc.destroy();
-          if (painter) painter.leave();
-          return;
-        }
+    Promise.all([this.bringDoc(), known])
+      .then(([[doc, painter]]) => {
+        if (!this.active || this.visit !== visit) return this.letDocsGo([doc], painter ? [painter] : []);
         if (painter) this.painters.push(painter);
         this.doc = doc;
         this.docs = [doc];
@@ -271,6 +263,16 @@ export class Reader {
     app.invalidate();
   }
 
+  /** Its PDF, and somebody who paints its pages in the background: [doc, painter or null]. */
+  async bringDoc() {
+    const blob = await store.getFile(this.meta.id);
+    if (!blob) throw new Error(t('messages.pdfMissing'));
+    return Promise.all([blob.arrayBuffer().then((buf) => openBookPdf(buf, this.meta)), Painter.hire(blob, this.meta)]);
+  }
+  letDocsGo(docs, painters) {
+    for (const doc of docs) doc.destroy();
+    for (const painter of painters) painter.leave();
+  }
 
   close() {
     if (!this.active || this.phase === 'closing') return;
@@ -383,8 +385,7 @@ export class Reader {
     this.pages.clear();
     this.carrier.clear();
     renderQueue.cancelWhere((j) => j.key.startsWith(this.meta.id + ':'));
-    for (const doc of this.docs) doc.destroy();
-    for (const painter of this.painters) painter.leave();
+    this.letDocsGo(this.docs, this.painters);
     this.docs = [];
     this.painters = [];
     this.doc = this.visit = null;
