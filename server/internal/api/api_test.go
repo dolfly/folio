@@ -12,6 +12,7 @@ import (
 
 	"github.com/dolfly/folio/server/internal/auth"
 	"github.com/dolfly/folio/server/internal/database"
+	"github.com/dolfly/folio/server/internal/storage"
 	"github.com/dolfly/folio/server/internal/store"
 )
 
@@ -29,6 +30,15 @@ func newTestServer(t *testing.T) *gin.Engine {
 // object store so a test can assert on blob cleanup directly.
 func newTestServerWithStore(t *testing.T) (*gin.Engine, *fakeObjectStore) {
 	t.Helper()
+	objects := newFakeObjectStore()
+	return newTestServerWithObjectStore(t, objects), objects
+}
+
+// newTestServerWithObjectStore is newTestServerWithStore with a
+// caller-supplied object store, so a test can inject a failing store to
+// exercise the best-effort cleanup path.
+func newTestServerWithObjectStore(t *testing.T, objects storage.ObjectStore) *gin.Engine {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 
 	db, err := database.Open(":memory:")
@@ -41,9 +51,8 @@ func newTestServerWithStore(t *testing.T) (*gin.Engine, *fakeObjectStore) {
 		t.Fatalf("migrate: %v", err)
 	}
 
-	objects := newFakeObjectStore()
 	srv := NewServer(store.New(db), auth.NewTokenManager(testSecret, time.Hour), objects)
-	return srv.Router(), objects
+	return srv.Router()
 }
 
 func doJSON(t *testing.T, r *gin.Engine, method, path, token string, body any) *httptest.ResponseRecorder {

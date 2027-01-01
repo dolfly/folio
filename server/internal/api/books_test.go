@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -71,6 +72,17 @@ func (f *fakeObjectStore) count() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return len(f.objects)
+}
+
+// failingDeleteStore wraps a fakeObjectStore whose Delete always fails, so a
+// test can assert the best-effort asset-cleanup path: an S3 delete failure is
+// logged and skipped, never a 500, and never blocks the DB row cleanup.
+type failingDeleteStore struct {
+	*fakeObjectStore
+}
+
+func (f *failingDeleteStore) Delete(_ context.Context, _ string) error {
+	return errors.New("s3 delete failed")
 }
 
 // uploadBook posts a book file (multipart) as the given user and returns the

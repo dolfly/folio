@@ -188,6 +188,50 @@ func TestManifestSoftDeleteCleansAssets(t *testing.T) {
 	}
 }
 
+// A failed S3 object delete during a soft delete must not block the tombstone
+// or the book_assets row cleanup: the handler still answers 200, the tombstone
+// lands, and the asset rows are gone. The one blob that failed to delete is
+// orphaned by design (logged and skipped), never turned into a 500.
+func TestManifestSoftDeleteS3FailureStillCleansRows(t *testing.T) {
+	objects := &failingDeleteStore{fakeObjectStore: newFakeObjectStore()}
+	r := newTestServerWithObjectStore(t, objects)
+
+	_, reg := register(t, r, "alice", "password123")
+	w := putManifest(t, r, reg.Token, []manifestInput{{ClientBookID: "b1", Title: "Book"}})
+	var ml manifestListEnvelope
+	decodeBody(t, w, &ml)
+	id := ml.Books[0].ID
+
+	uploadAsset(t, r, reg.Token, id, "original", "doomed-bytes")
+	if objects.count() != 1 {
+		t.Fatalf("objects before delete = %d, want 1", objects.count())
+	}
+
+	// Soft delete: the S3 Delete fails, but the handler must still succeed.
+	w = putManifest(t, r, reg.Token, []manifestInput{{ClientBookID: "b1", Deleted: true}})
+	if w.Code != http.StatusOK {
+		t.Fatalf("soft delete with failing S3 = %d (body %s), want 200", w.Code, w.Body.String())
+	}
+	decodeBody(t, w, &ml)
+	if len(ml.Books) != 1 || ml.Books[0].DeletedAt == nil {
+		t.Fatalf("soft delete did not tombstone: %+v", ml.Books)
+	}
+
+	// book_assets rows are gone even though the S3 Delete failed.
+	w = doJSON(t, r, http.MethodGet, fmt.Sprintf("/api/books/%d/assets", id), reg.Token, nil)
+	var al assetListEnvelope
+	decodeBody(t, w, &al)
+	if len(al.Assets) != 0 {
+		t.Fatalf("asset list after soft delete with failing S3 = %+v, want empty", al.Assets)
+	}
+
+	// The failed blob is orphaned by design (log + skip), not silently left
+	// with a row still pointing at it.
+	if objects.count() != 1 {
+		t.Fatalf("objects after soft delete with failing S3 = %d, want 1 (orphaned blob)", objects.count())
+	}
+}
+
 func TestManifestValidation(t *testing.T) {
 	r := newTestServer(t)
 	_, reg := register(t, r, "alice", "password123")
