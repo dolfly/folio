@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { enUS } from '@/i18n/locales/en-US';
 import { zhCN } from '@/i18n/locales/zh-CN';
 
@@ -52,5 +54,16 @@ describe('locale dictionaries', () => {
         expect(typeof zh.other).toBe('string');
       }
     }
+  });
+
+  it('every literal i18n key the settings/paper panel uses exists (G1 usage guard)', () => {
+    // G1 regression: ui-panel.js referenced paper.* keys that never existed.
+    // Scan the engine's panel source for literal t('...') keys and require each
+    // one to be a leaf in the dictionary, so a stray key fails here, not at render.
+    const src = readFileSync(fileURLToPath(new URL('../src/engine/ui-panel.js', import.meta.url)), 'utf8');
+    const used = [...src.matchAll(/\bt\(['"]([^'"]+)['"]/g)].map((m) => m[1]);
+    const have = new Set(leafKeys(enUS));
+    const missing = [...new Set(used)].filter((k) => !have.has(k)).sort();
+    expect(missing, 'engine i18n keys missing from the dictionary').toEqual([]);
   });
 });

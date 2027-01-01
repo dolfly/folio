@@ -1,7 +1,12 @@
-import { createApp } from 'vue';
+import { createApp, watch } from 'vue';
 import { createPinia } from 'pinia';
 import App from './App.vue';
 import router from './router';
+import { apiBase } from './api/client';
+import { createBookSyncClient } from './api/book-sync';
+import { BookSyncEngine, CONTENT_ASSET_KINDS } from './sync/engine';
+import { createIndexedDbSyncAdapter } from './sync/indexeddb-adapter';
+import { onLibraryChange } from './engine/store.js';
 import { useAuthStore } from './stores/auth';
 import { canSync, useCloudSyncStore } from './stores/cloudSync';
 import { watchSettings } from './api/sync-watch';
@@ -46,6 +51,37 @@ if (canSync(cloud.enabled, auth.isLoggedIn)) {
 watchSettings(window.localStorage, () => {
   if (!canSync(cloud.enabled, auth.isLoggedIn)) return;
   void auth.pushSettings().catch(() => {});
+});
+
+// Book cloud sync (DO-888). The engine diffs the local IndexedDB library
+// against the server's manifests and pushes/pulls state and assets through a
+// serial outbox. Requests only fire when the switch is on AND a session
+// exists (the `canSync` gate), so a cold start with the switch off never
+// touches the network. Covers join the default content asset kinds.
+const bookEngine = new BookSyncEngine(createBookSyncClient(apiBase()), createIndexedDbSyncAdapter(), {
+  assetKinds: [...CONTENT_ASSET_KINDS, 'cover', 'own_cover'],
+});
+
+const syncBooks = () => {
+  if (!canSync(cloud.enabled, auth.isLoggedIn) || !auth.token) return;
+  void bookEngine.syncNow(auth.token).catch(() => {});
+};
+
+// Cold start, then again whenever the switch flips on or a session is restored.
+syncBooks();
+watch(() => [cloud.enabled, auth.isLoggedIn] as const, () => syncBooks());
+
+// In-session changes (a book added/edited, a page read, a mark drawn) also
+// sync — debounced — without waiting for the next cold start (DO-886 B3). The
+// adapter suppresses its own pull write-back, so this never re-triggers a
+// pull/push loop.
+let bookSyncTimer: ReturnType<typeof setTimeout> | undefined;
+onLibraryChange(() => {
+  if (bookSyncTimer) clearTimeout(bookSyncTimer);
+  bookSyncTimer = setTimeout(() => {
+    bookSyncTimer = undefined;
+    syncBooks();
+  }, 800);
 });
 
 app.mount('#app');
