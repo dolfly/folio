@@ -97,3 +97,11 @@ python3 test/e2e/cloud_bookshelf_readaloud_probe.py   # 环境变量与双 profi
 说明：TTS 云端链路用 `page.route` mock（`/api/tts/*`）；精确 0 帧 edge-tts 分块无法在本地合成
 （decodeAudioData 对 0 数据 WAV/裸 MP3 头一律 EncodingError），该路径以单测 + 机制证明 +
 失败面无未捕获异常覆盖，生产长稳朗读归 PO 回归。删除用原生 `window.confirm`，探针自动 accept。
+
+## 书籍同步 CDP 端到端（DO-788，TO 维护）
+
+`books-sync-cdp.mjs`：Node 内置 WebSocket 经 CDP 驱动真实 headless Chrome，对真实 folio server（真实 S3）跑书籍同步全流程，无第三方依赖、不进 vitest（文件名非 `*.test.ts`）。
+
+覆盖（14 步）：登录门控 → 未登录 401 → UI 注册 → 面板 → UI 上传 → 服务端核验（元数据 + 字节 sha256 一致）→ 行内改描述并云端回读 → 2001 字符前端拦截 → 整页刷新后读回一致 → 第二用户隔离（404）→ UI 下载字节一致 → UI 删除（行 + S3 俱清）。其中「整页刷新后读回一致」是 DO-788 rd_test 抓到的 SW cache-first 回归守卫（`public/sw.js` 曾对所有同源 GET 含 `/api/*` cache-first）。
+
+运行：先起 folio server（临时 DB + S3 凭据）与 SPA dev server（`/api` 代理），再 `node test/e2e/books-sync-cdp.mjs`。环境变量 `APP_URL`/`API_URL`/`CHROME`；退出码 0/1/2 = 全过/断言失败/harness 错误。
