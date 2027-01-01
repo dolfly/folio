@@ -129,6 +129,45 @@ describe('Player', () => {
     expect(p.pending).toBe(0);
   });
 
+  it('skips an empty-audio sentence without erroring (DO-886 D1)', () => {
+    const sink = new FakeSink();
+    const p = new Player(sink);
+    const errors: Error[] = [];
+    let ended = 0;
+    p.onError((e) => errors.push(e));
+    p.onEnd(() => ended++);
+
+    p.enqueue(sentence({ audio: new Float32Array(0) }));
+    p.enqueue(sentence()); // a real 1 s sentence follows
+    p.finish();
+
+    expect(errors).toEqual([]);
+    expect(p.playbackState).toBe('playing');
+    expect(sink.handles.length).toBe(1); // only the real sentence reached the sink
+    expect(sink.handles[0].audio.length).toBe(24000);
+
+    sink.currentTime = 0.06 + 1;
+    p.tick();
+    expect(p.playbackState).toBe('ended');
+    expect(ended).toBe(1);
+  });
+
+  it('does not schedule an empty buffer when resuming at the very end', () => {
+    const sink = new FakeSink();
+    const p = new Player(sink);
+    p.enqueue(sentence());
+    p.enqueue(sentence());
+    sink.currentTime = 0.5;
+    p.pause();
+    // Force the paused position to the very end of the current sentence.
+    (p as unknown as { pausedElapsed: number }).pausedElapsed = 1.0;
+    p.resume();
+    // The current sentence is done; the next one (not an empty buffer) plays.
+    expect(p.playbackState).toBe('playing');
+    expect(sink.handles.length).toBe(2); // initial + the next sentence
+    expect(sink.handles[1].audio.length).toBe(24000);
+  });
+
   it('reports buffered seconds as queued audio plus the current remainder', () => {
     const sink = new FakeSink();
     const p = new Player(sink);

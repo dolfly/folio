@@ -2,8 +2,12 @@
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAppStore } from '@/stores/app';
+import { useAuthStore } from '@/stores/auth';
+import { useBooksStore } from '@/stores/books';
+import { useCloudSyncStore, canSync } from '@/stores/cloudSync';
 import { useI18n } from '@/i18n';
 import { boot } from '@/engine/main.js';
+import { setIcon } from '@/engine/icons.js';
 import type { FolioApp } from '@/engine/main.js';
 import type { AppMode } from '@/stores/app';
 import BooksPanel from '@/components/BooksPanel.vue';
@@ -13,12 +17,28 @@ import ReadAloud from '@/components/ReadAloud.vue';
 const route = useRoute();
 const router = useRouter();
 const store = useAppStore();
+const auth = useAuthStore();
+const books = useBooksStore();
+const cloud = useCloudSyncStore();
 const { t } = useI18n();
 
 const app = shallowRef<FolioApp | null>(null);
 const readAloud = ref<{ toggle(): void } | null>(null);
+const booksPanel = ref<{ open(): void } | null>(null);
 const readActive = ref(false);
 let observer: MutationObserver | null = null;
+
+// The read-aloud toolbar button shows the "on" speaker only while a session is
+// live; when off it shows the crossed-out speaker (DO-886 R2).
+watch(readActive, (v) => {
+  const b = document.getElementById('rb-read');
+  if (b) setIcon(b, v ? 'read' : 'readOff');
+});
+
+function openCloudBooks() {
+  app.value?.closePopovers();
+  booksPanel.value?.open();
+}
 
 /**
  * Where the engine is right now. The engine writes `data-mode` as `'reading' | 'shelf'`
@@ -89,6 +109,14 @@ onMounted(async () => {
   // Vue owns the markup below, the engine owns the scene and its DOM behaviour.
   app.value = await boot();
 
+  // Auto-upload books added locally to the cloud bookshelf when signed in and
+  // cloud sync is on (DO-886 R4): the cloud upload entry is folded into the
+  // local add flow.
+  app.value.onBookAdded = (meta, file) => {
+    if (!canSync(cloud.enabled, auth.isLoggedIn)) return;
+    void books.upload(file, meta.title || '', meta.author || '').catch(() => {});
+  };
+
   // The engine owns the side panel; it reports mode changes so the Vue shell can
   // mount/unmount the cloud-sync section it renders as a placeholder (DO-887).
   app.value.onPanelModeChange = (mode) => store.setSettingsOpen(mode === 'settings');
@@ -130,7 +158,7 @@ onBeforeUnmount(() => {
       <button type="button" class="ib" id="details-btn" data-i="info" data-n="details.aboutThisBook"></button>
       <button type="button" class="ib" id="light-btn" data-n="room.lightAndRoom" aria-haspopup="true" aria-expanded="false"><span data-i="lamp"></span><span id="light-time"></span></button>
       <button type="button" class="ib s" id="add-btn" data-i="plus" data-n="shelf.addBooks" aria-haspopup="true" aria-expanded="false"></button>
-      <BooksPanel />
+      <BooksPanel ref="booksPanel" />
       <button type="button" class="ib" id="settings-btn" data-i="settings" data-n="settings.title"></button>
     </div>
   </header>
@@ -157,7 +185,7 @@ onBeforeUnmount(() => {
       <button type="button" id="rb-pages" :aria-label="t('reader.goToPage')"><span id="rb-left">1</span><i aria-hidden="true">–</i><span id="rb-right">2</span></button>
       <button type="button" class="ib" id="rb-next" data-i="right" data-n="reader.nextPage"></button>
       <button type="button" class="ib" id="rb-bookmark" data-i="flag" data-n="reader.bookmark" aria-pressed="false"></button>
-      <button type="button" class="ib" id="rb-read" data-i="read" :aria-pressed="readActive" :title="readActive ? t('readAloud.stopReading') : t('readAloud.startReading')" :aria-label="readActive ? t('readAloud.stopReading') : t('readAloud.startReading')" @click="readAloud?.toggle()"></button>
+      <button type="button" class="ib" id="rb-read" data-i="readOff" :aria-pressed="readActive" :title="readActive ? t('readAloud.stopReading') : t('readAloud.startReading')" :aria-label="readActive ? t('readAloud.stopReading') : t('readAloud.startReading')" @click="readAloud?.toggle()"></button>
     </div>
     <button type="button" class="ib" id="rb-hand" data-i="hand" data-n="reader.noTool" aria-pressed="true"></button>
     <div class="tray-tools" role="group" :aria-label="t('reader.tools')">
@@ -179,6 +207,7 @@ onBeforeUnmount(() => {
     <button type="button" role="menuitem" id="add-catalogue"><span data-i="globe"></span>{{ t('catalogue.catalogue') }}</button>
     <button type="button" role="menuitem" id="add-files"><span data-i="file"></span>{{ t('shelf.files') }}</button>
     <button type="button" role="menuitem" id="add-folder-btn"><span data-i="folder"></span>{{ t('shelf.folderAsShelf') }}</button>
+    <button v-if="cloud.enabled" type="button" role="menuitem" id="add-cloud-books" @click="openCloudBooks"><span data-i="globe"></span>{{ t('books.cloudBookshelf') }}</button>
   </div>
 
   <div class="pop" id="arrange-pop" :aria-label="t('arrange.arrangeShelf')" hidden tabindex="-1">

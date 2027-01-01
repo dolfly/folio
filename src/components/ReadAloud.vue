@@ -398,10 +398,24 @@ defineExpose({ toggle });
         {{ t('readAloud.cloudSpeech') }}{{ badge.degraded ? t('readAloud.degraded') : '' }}
       </span>
 
-      <label class="tts-toggle" :title="t('readAloud.cloudFallbackWarn')">
-        <input type="checkbox" :checked="cloudFallback" @change="toggleCloudFallback" />
-        <span>{{ t('readAloud.cloudFallback') }}</span>
-      </label>
+      <button
+        type="button"
+        class="ib tts-cloud-toggle"
+        :aria-pressed="cloudFallback"
+        :aria-label="t('readAloud.cloudFallback')"
+        :title="t('readAloud.cloudFallbackWarn')"
+        @click="toggleCloudFallback"
+      >
+        <!-- Two-state icon: a plain cloud when the fallback is off, a cloud
+             with a slash when it is on (DO-886 R3). -->
+        <svg v-if="cloudFallback" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6.3 18.5h10.9a3.6 3.6 0 0 0 .7-7.1 5.4 5.4 0 0 0-10.5-1.2A4 4 0 0 0 6.3 18.5z" />
+          <path d="M4 4l16 16" />
+        </svg>
+        <svg v-else viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6.3 18.5h10.9a3.6 3.6 0 0 0 .7-7.1 5.4 5.4 0 0 0-10.5-1.2A4 4 0 0 0 6.3 18.5z" />
+        </svg>
+      </button>
     </section>
 
     <!-- Load progress and failures surface regardless of whether the chip is up:
@@ -460,14 +474,11 @@ defineExpose({ toggle });
   background: color-mix(in srgb, #b33 18%, transparent);
   color: #b33;
 }
-.tts-toggle {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.82rem;
-  opacity: 0.85;
-  cursor: pointer;
-  white-space: nowrap;
+.tts-cloud-toggle {
+  /* sits beside the pause/stop buttons; the .ib rule gives it the size/rounding */
+}
+.tts-cloud-toggle[aria-pressed='true'] {
+  color: var(--fill2);
 }
 .tts-notice {
   position: fixed;
