@@ -3,6 +3,7 @@
 // v2: B1/B2 修复后改为断言正确行为（背压有界 / 失败上报）。
 import { describe, expect, it } from 'vitest';
 import { ReadAloud, type CloudAdapter, type LocalAdapter } from '@/tts/readaloud';
+import { setLocale } from '@/i18n';
 import { preprocessForMili } from '@/tts/preprocess';
 import { chunkForSync } from '@/tts/cloud';
 import { Player, type Sentence, type Sink } from '@/tts/player';
@@ -105,6 +106,7 @@ describe('验收: 本地合成失败且未开云端兜底时上报并中止', ()
     });
     const errors: Error[] = [];
     ra.player.onError((e) => errors.push(e));
+    setLocale('zh-CN'); // pin locale so the error-message assertion matches
     await ra.start();
     expect(errors.length).toBeGreaterThan(0);
     expect(errors[0].message).toContain('本地朗读引擎失败');
