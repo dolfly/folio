@@ -21,6 +21,14 @@ const testSecret = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789ab
 // migrations applied, wired to a real gin router.
 func newTestServer(t *testing.T) *gin.Engine {
 	t.Helper()
+	r, _ := newTestServerWithStore(t)
+	return r
+}
+
+// newTestServerWithStore is newTestServer but also returns the in-memory
+// object store so a test can assert on blob cleanup directly.
+func newTestServerWithStore(t *testing.T) (*gin.Engine, *fakeObjectStore) {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 
 	db, err := database.Open(":memory:")
@@ -33,8 +41,9 @@ func newTestServer(t *testing.T) *gin.Engine {
 		t.Fatalf("migrate: %v", err)
 	}
 
-	srv := NewServer(store.New(db), auth.NewTokenManager(testSecret, time.Hour), newFakeObjectStore())
-	return srv.Router()
+	objects := newFakeObjectStore()
+	srv := NewServer(store.New(db), auth.NewTokenManager(testSecret, time.Hour), objects)
+	return srv.Router(), objects
 }
 
 func doJSON(t *testing.T, r *gin.Engine, method, path, token string, body any) *httptest.ResponseRecorder {

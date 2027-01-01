@@ -67,6 +67,12 @@ func (f *fakeObjectStore) object(key string) ([]byte, bool) {
 	return obj.data, ok
 }
 
+func (f *fakeObjectStore) count() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.objects)
+}
+
 // uploadBook posts a book file (multipart) as the given user and returns the
 // response recorder plus the parsed bookResponse.
 func uploadBook(t *testing.T, r http.Handler, token, filename, content string, fields map[string]string) *httptest.ResponseRecorder {
@@ -274,6 +280,38 @@ func TestDeleteBook(t *testing.T) {
 	}
 
 	w = doJSON(t, r, http.MethodGet, "/api/books/"+id, reg.Token, nil)
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("get after delete = %d, want 404", w.Code)
+	}
+}
+
+func TestDeleteLegacyBookCleansAssets(t *testing.T) {
+	r, objects := newTestServerWithStore(t)
+	_, reg := register(t, r, "alice", "password123")
+
+	// A legacy upload stores bytes under book.S3Key; give it an asset too so the
+	// delete must clean both the original object and every asset object.
+	w := uploadBook(t, r, reg.Token, "legacy.pdf", "legacy bytes", nil)
+	var env bookEnvelope
+	decodeBody(t, w, &env)
+	id := env.Book.ID
+
+	uploadAsset(t, r, reg.Token, id, "cover", "cover-bytes")
+	if objects.count() != 2 {
+		t.Fatalf("objects before delete = %d, want 2", objects.count())
+	}
+
+	w = doJSON(t, r, http.MethodDelete, "/api/books/"+itoa(id), reg.Token, nil)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("delete legacy book = %d (body %s)", w.Code, w.Body.String())
+	}
+
+	// The hard delete cascades book_assets rows, and both the original object
+	// and the asset object are gone.
+	if objects.count() != 0 {
+		t.Fatalf("objects after delete = %d, want 0", objects.count())
+	}
+	w = doJSON(t, r, http.MethodGet, "/api/books/"+itoa(id), reg.Token, nil)
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("get after delete = %d, want 404", w.Code)
 	}

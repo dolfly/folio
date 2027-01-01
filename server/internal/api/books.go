@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"mime/multipart"
 	"net/http"
 	"os"
@@ -234,7 +235,7 @@ func (s *Server) deleteBook(c *gin.Context) {
 
 	// A sync-created book stores its bytes as book_assets (s3_key is empty), so
 	// the legacy "delete the s3_key object" path does not apply. Tombstone it and
-	// drop the asset objects instead; the manifest still carries the tombstone so
+	// drop the assets instead; the manifest still carries the tombstone so
 	// other devices remove it too.
 	if book.ClientBookID != "" {
 		if err := s.deleteBookAssets(c, book.ID); err != nil {
@@ -251,6 +252,13 @@ func (s *Server) deleteBook(c *gin.Context) {
 		return
 	}
 
+	// A legacy upload normally has no assets, but clean any it has so the hard
+	// delete below never leaves orphan asset objects behind.
+	if err := s.deleteBookAssets(c, book.ID); err != nil {
+		writeError(c, http.StatusInternalServerError, "internal", "failed to remove book files")
+		return
+	}
+
 	// Remove the bytes first so a DB row never points at a deleted object; a
 	// missing object is already a no-op at the storage layer.
 	if err := s.objects.Delete(c.Request.Context(), book.S3Key); err != nil {
@@ -264,9 +272,11 @@ func (s *Server) deleteBook(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// deleteBookAssets removes every stored asset object of a book (the bytes live
-// under book_assets for sync-created books). Deleting a missing object is a
-// no-op at the storage layer, so this is safe to call again.
+// deleteBookAssets removes a book's stored assets end to end: it drops the S3
+// objects first (so no book_assets row ever points at a deleted object) and
+// then deletes the book_assets rows. A missing object is an idempotent no-op
+// at the storage layer; a failed object delete is logged and skipped so the
+// DB hygiene below still completes and one bad blob never blocks a delete.
 func (s *Server) deleteBookAssets(c *gin.Context, bookID int64) error {
 	assets, err := s.store.ListBookAssets(c.Request.Context(), bookID)
 	if err != nil {
@@ -277,10 +287,10 @@ func (s *Server) deleteBookAssets(c *gin.Context, bookID int64) error {
 			continue
 		}
 		if err := s.objects.Delete(c.Request.Context(), a.S3Key); err != nil {
-			return err
+			log.Printf("deleteBookAssets: drop object %q for book %d: %v", a.S3Key, bookID, err)
 		}
 	}
-	return nil
+	return s.store.DeleteBookAssets(c.Request.Context(), bookID)
 }
 
 // downloadBook streams a book's file bytes back to the client. The bytes are

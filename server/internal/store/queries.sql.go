@@ -488,6 +488,15 @@ func (q *Queries) ListBookAssets(ctx context.Context, bookID int64) ([]BookAsset
 	return items, nil
 }
 
+const deleteBookAssets = `-- name: DeleteBookAssets :exec
+DELETE FROM book_assets WHERE book_id = ?1
+`
+
+func (q *Queries) DeleteBookAssets(ctx context.Context, bookID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteBookAssets, bookID)
+	return err
+}
+
 const getBookAssetLatest = `-- name: GetBookAssetLatest :one
 SELECT id, book_id, kind, revision, mime_type, size_bytes, sha256, s3_key, created_at, updated_at FROM book_assets WHERE book_id = ?1 AND kind = ?2 ORDER BY revision DESC LIMIT 1
 `
