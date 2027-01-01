@@ -111,7 +111,6 @@ class App {
     this.dirty = 3;
     this.lastT = performance.now() / 1000;
     this.pending = null;
-    this.onBookAdded = null; // Vue shell sets this to auto-upload adds to the cloud (DO-886 R4)
     this.clock = 0; // app time in seconds (scaled), drives every animation
     this.timeScale = 1; // debugging: < 1 for slow motion
     this.tapMs = 450; // longest press that still counts as a tap
@@ -1198,11 +1197,10 @@ class App {
             shelfName: s.name,
             order,
             sectionFor: (f) => g.sectionOf.get(f),
-            onAdded: (m, f) => {
+            onAdded: (m) => {
               this.metas.push(m);
               lastId = m.id;
               this.importTick(m.id);
-              this.onBookAdded?.(m, f);
             },
           },
         );
@@ -1322,7 +1320,7 @@ class App {
       files,
       this.metas,
       (i, n, name) => (about ? about.step((i + 0.5) / n) : this.ui.toast(name, 60000, (i + 0.5) / n)),
-      { about, shelf: s ? s.id : null, shelfName: s ? s.name : null, order: this.sort === 'manual' ? Math.max(0, ...this.metas.map((m) => m.order || 0)) + 1024 : null, onAdded: (m, f) => this.onBookAdded?.(m, f) },
+      { about, shelf: s ? s.id : null, shelfName: s ? s.name : null, order: this.sort === 'manual' ? Math.max(0, ...this.metas.map((m) => m.order || 0)) + 1024 : null },
     );
     this.importDone({ added: res.added.length, skipped: res.skipped.length, failed: res.failed }, 2200);
     if (res.added.length && !this.reader.isOpen) {

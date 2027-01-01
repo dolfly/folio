@@ -2,9 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAppStore } from '@/stores/app';
-import { useAuthStore } from '@/stores/auth';
-import { useBooksStore } from '@/stores/books';
-import { useCloudSyncStore, canSync } from '@/stores/cloudSync';
+import { useCloudSyncStore } from '@/stores/cloudSync';
 import { useI18n } from '@/i18n';
 import { boot } from '@/engine/main.js';
 import { setIcon } from '@/engine/icons.js';
@@ -17,8 +15,6 @@ import ReadAloud from '@/components/ReadAloud.vue';
 const route = useRoute();
 const router = useRouter();
 const store = useAppStore();
-const auth = useAuthStore();
-const books = useBooksStore();
 const cloud = useCloudSyncStore();
 const { t } = useI18n();
 
@@ -108,14 +104,6 @@ onMounted(async () => {
   // Build the WebGL scene and wire the DOM. This is the only imperative entry point;
   // Vue owns the markup below, the engine owns the scene and its DOM behaviour.
   app.value = await boot();
-
-  // Auto-upload books added locally to the cloud bookshelf when signed in and
-  // cloud sync is on (DO-886 R4): the cloud upload entry is folded into the
-  // local add flow.
-  app.value.onBookAdded = (meta, file) => {
-    if (!canSync(cloud.enabled, auth.isLoggedIn)) return;
-    void books.upload(file, meta.title || '', meta.author || '').catch(() => {});
-  };
 
   // The engine owns the side panel; it reports mode changes so the Vue shell can
   // mount/unmount the cloud-sync section it renders as a placeholder (DO-887).

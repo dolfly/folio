@@ -332,3 +332,59 @@ func TestSyncEndpointsOwnershipIsolation(t *testing.T) {
 		t.Fatalf("bob manifest list leaked alice's books: %+v", bl.Books)
 	}
 }
+
+func TestDeleteSyncBookTombstonesAndCleansAssets(t *testing.T) {
+	r := newTestServer(t)
+	_, reg := register(t, r, "alice", "password123")
+
+	// A sync-created book via the manifest, with an `original` asset (its bytes
+	// live under book_assets, s3_key on the row is empty).
+	w := putManifest(t, r, reg.Token, []manifestInput{{
+		ClientBookID: "b1700000000000xyz",
+		Fingerprint:  "fp-xyz",
+		Title:        "Synced Book",
+		Filename:     "a.pdf",
+		MimeType:     "application/pdf",
+		SizeBytes:    4,
+		Source:       "pdf",
+	}})
+	var ml manifestListEnvelope
+	decodeBody(t, w, &ml)
+	if len(ml.Books) != 1 {
+		t.Fatalf("manifest upsert = %+v", ml.Books)
+	}
+	id := ml.Books[0].ID
+
+	if w := uploadAsset(t, r, reg.Token, id, "original", "data"); w.Code != http.StatusCreated {
+		t.Fatalf("upload asset = %d (body %s)", w.Code, w.Body.String())
+	}
+
+	// Deleting a sync book must succeed (204), not 500 on the empty s3_key.
+	w = doJSON(t, r, http.MethodDelete, "/api/books/"+itoa(id), reg.Token, nil)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("delete sync book = %d (body %s)", w.Code, w.Body.String())
+	}
+
+	// It disappears from the legacy list.
+	w = doJSON(t, r, http.MethodGet, "/api/books", reg.Token, nil)
+	var list struct {
+		Books []bookResponse `json:"books"`
+	}
+	decodeBody(t, w, &list)
+	if len(list.Books) != 0 {
+		t.Fatalf("legacy list after sync delete = %+v, want empty", list.Books)
+	}
+
+	// The manifest still carries the tombstone so other devices remove it too.
+	w = doJSON(t, r, http.MethodGet, "/api/books/sync/manifest", reg.Token, nil)
+	decodeBody(t, w, &ml)
+	if len(ml.Books) != 1 || ml.Books[0].DeletedAt == nil {
+		t.Fatalf("manifest after delete = %+v, want tombstone", ml.Books)
+	}
+
+	// The asset bytes were removed (the DB row stays, the object is gone).
+	w = doJSON(t, r, http.MethodGet, fmt.Sprintf("/api/books/%d/assets/original", id), reg.Token, nil)
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("asset after delete = %d, want 404 (object cleaned up)", w.Code)
+	}
+}

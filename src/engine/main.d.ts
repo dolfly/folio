@@ -78,12 +78,6 @@ export interface FolioApp {
    * renders as a placeholder inside Settings (DO-887).
    */
   onPanelModeChange?: (mode: string | null) => void;
-  /**
-   * Hook the Vue shell sets to be told when a book file is added to the local
-   * library (with the original `File`). The shell auto-uploads it to the cloud
-   * bookshelf when the user is signed in and cloud sync is on (DO-886 R4).
-   */
-  onBookAdded?: (meta: { id?: string; title?: string; author?: string }, file: File) => void;
   /** Close any open popover (the add-book menu, arrange, light, goto). */
   closePopovers(): void;
 }

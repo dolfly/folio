@@ -21,7 +21,7 @@ function newId() {
  * Import files one at a time (keeps memory low on iPad).
  *   shelf, shelfName  put the new books on one of your shelves
  *   sectionFor(file)  their section on it (a folder's subfolder), or null
- *   onAdded(meta, file)  after each book is stored
+ *   onAdded(meta)     after each book is stored
  *   about             from the catalogue: { source, title, author, sure (what it says of the book counts more than the file) }
  * @returns {Promise<{added: object[], skipped: string[], failed: string[], known: {meta, file}[]}>}
  *   known: files that were already in the library, with the book they are
@@ -58,7 +58,7 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
         await store.addBook(meta, pdf, cover, made);
         known.add(fp);
         added.push(meta);
-        onAdded && onAdded(meta, file);
+        onAdded && onAdded(meta);
         continue;
       }
       doc = await openPdf(buf);
@@ -110,7 +110,7 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
       await store.addBook(meta, new Blob([buf], { type: 'application/pdf' }), coverBlob);
       known.add(fp);
       added.push(meta);
-      onAdded && onAdded(meta, file);
+      onAdded && onAdded(meta);
     } catch (err) {
       console.error('import failed', file.name, err);
       failed.push(file.name);
