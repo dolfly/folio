@@ -42,6 +42,22 @@ git fetch upstream --tags --prune
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-31（首次，本卡） | `d973579d` → `791256d4` | desktop 1.0.3 → 1.0.5 | v0.2.2（`5a9286e3`） | `a7417848` `40c0fb2b` `81a991bc` `791256d4` | 本卡 DO-885（机制）；功能移植另开子卡 |
 
+### 1.4 分支模型（main 纯镜像 + 同步 feature 分支 + 合回 spa）
+
+首次同步后 dolfly 定稿了三线分支模型（2027-01-01，DO-895）：
+
+| 分支 | 职责 | 规则 |
+| --- | --- | --- |
+| `main` | **纯镜像**上游 `main` | 只做 `git fetch upstream` + fast-forward，**永不直接开发**、永不 `git merge upstream/main` 到 `spa`；`origin/main` 恒等于 `upstream/main`（当前同为 `791256d4`） |
+| `spa` | fork 的生产 / 开发主线 | fork 自有改动（Vue/Vite/TS 重写、Go server、TTS、S3、release 流水线）都在此线，版本轴独立（v0.2.x） |
+| 同步 feature 分支 | **锁定一轮移植成果** | 每次同步基于 `spa` 切分支（命名带 issue 编号，如 `do-XXX-<feature>`），把上游差异按功能包移植进去，PR 回 `spa`，TO 验证合并后再推进基线 |
+
+同步方向一句话：**上游 `main` → fork `main`（纯镜像）→ 差异分析 → 基于 `spa` 的 feature 分支移植 → PR 合回 `spa`**。
+
+- `main` 镜像更新是低风险只读写操作：`git fetch upstream && git push origin upstream/main:main`（fast-forward）。极端回退需 `--force-with-lease` 时属破坏性操作，须 dolfly L3 放行，本机制默认不做。
+- 上游 `main` 之外的分支默认不同步，仅记录：`claude/*`、`dependabot/*`、`revert-2-main`。上游独立的 `dictionary-text-search` 分支（tip `81a991bc`）已合入 `main`，不再单独跟踪。
+- **开放 PR 追踪**：`main` 纯镜像只覆盖已合入的提交，上游还有一批未合入的开放 PR 需要一起 triage（见 §7）。
+
 ---
 
 ## 2. 目录 / 架构映射表
@@ -140,21 +156,24 @@ git fetch upstream --tags --prune
 
 ## 3. 可重复同步流程（SOP）
 
-一次上游更新 = 以下 9 步，脚本只读、不自动改代码、不提交：
+一次上游更新 = 以下 10 步，脚本只读、不自动改代码、不提交：
 
-1. **更新基线认知**：`git fetch upstream --tags --prune`，看 `upstream/main` 新 tip 与发布说明。
-2. **跑脚本出报告**（见 §4）：`node scripts/upstream-diff.mjs --write`，产出提交列表、规模、按映射表归类的 69 文件清单、未映射告警、高冲突路径告警、大资产告警。
-3. **按功能拆移植卡/PR**（不是按提交）：依据报告把变更归纳为可独立验收的功能包（参考 §5 首次拆分 A/B/C/D），一卡一 PR。
-4. **引擎纯逻辑优先原样迁移**：`js/*.js` → `src/engine/*.js`，保持逐字节一致，只补 TS 类型面（`src/engine/main.d.ts`）与单测；路径引用按 §2 映射（`BASE_URL`、`new URL` → 静态）。
-5. **UI 行为按架构重挂**：DOM/事件改动若纯属引擎自绘，留在 `src/engine/ui-*.js`；若是新的用户可见交互（如字典输入面板），评估落到 Vue 组件 + store + engine bridge。
-6. **数据资产先评估许可证与体积**：`assets/about/*.txt` 合计 2.8 MB，**默认不进主包、不进 SW 预缓存**，按需懒加载或运行时按 URL 拉取；确认 GPL 与来源许可后再放 `public/assets/`。
-7. **对照上游测试补 fork 测试**：把 `desktop/test/app.test.cjs` 的新增行为转写为 vitest/黑盒用例；3D 回归重点（书架渲染、翻页、高亮/批注）。
-8. **全绿自测**：`npm run lint` + `npm run typecheck` + `npm test` + `npm run build` + `go test ./...`。
-9. **TO 验证合并 → 更新基线**：PR 合入 `spa` 后，更新 `scripts/upstream-sync.state.json` 的 `lastSyncedUpstream` 与 §1.3 基线表。
+1. **更新基线认知 + 镜像 `main`**：`git fetch upstream --tags --prune`，看 `upstream/main` 新 tip 与发布说明；确认可 fast-forward 后 `git push origin upstream/main:main`（只 fast-forward，不开发）。
+2. **跑脚本出报告**（见 §4）：`node scripts/upstream-diff.mjs --write`，产出提交列表、规模、按映射表归类的文件清单、未映射告警、高冲突路径告警、大资产告警，以及**开放 PR 清单**（§7）。
+3. **triage 开放 PR**：对报告末尾列出的上游开放 PR 逐条给出「可采纳 / 待评估 / 跳过」+ 理由 + 与功能包的重叠/依赖，不因「只追踪已发布功能」而漏掉。
+4. **按功能拆移植卡/PR**（不是按提交）：依据报告把变更归纳为可独立验收的功能包（参考 §5 首次拆分 A/B/C/D），一卡一 PR。
+5. **引擎纯逻辑优先原样迁移**：`js/*.js` → `src/engine/*.js`，保持逐字节一致，只补 TS 类型面（`src/engine/main.d.ts`）与单测；路径引用按 §2 映射（`BASE_URL`、`new URL` → 静态）。
+6. **UI 行为按架构重挂**：DOM/事件改动若纯属引擎自绘，留在 `src/engine/ui-*.js`；若是新的用户可见交互（如字典输入面板），评估落到 Vue 组件 + store + engine bridge。
+7. **数据资产先评估许可证与体积**：`assets/about/*.txt` 合计 2.8 MB，**默认不进主包、不进 SW 预缓存**，按需懒加载或运行时按 URL 拉取；确认 GPL 与来源许可后再放 `public/assets/`。
+8. **对照上游测试补 fork 测试**：把 `desktop/test/app.test.cjs` 的新增行为转写为 vitest/黑盒用例；3D 回归重点（书架渲染、翻页、高亮/批注）。
+9. **全绿自测**：`npm run lint` + `npm run typecheck` + `npm test` + `npm run build` + `go test ./...`。
+10. **TO 验证合并 → 更新基线**：PR 合入 `spa` 后，更新 `scripts/upstream-sync.state.json` 的 `lastSyncedUpstream` 与 §1.3 基线表。
 
 ### 检查清单（每次同步逐项打勾）
 
 - [ ] `upstream` remote 指向 `https://github.com/proclus381/folio.git`，已 fetch。
+- [ ] `main` 纯镜像已 fast-forward 到 `upstream/main`（`origin/main == upstream/main`），未在 `main` 上开发。
+- [ ] 开放 PR 已 triage（报告末尾清单，结论记入 §7 与对应卡）。
 - [ ] 基线正确（state.json 或 merge-base），差异报告与本卡事实一致。
 - [ ] 未映射文件 = 0（有则先补映射规则再移植）。
 - [ ] 高冲突路径告警已逐一人工确认（禁止覆盖 fork 自有 `server/`、`src/tts/`、`public/mili/`、release 配置）。
@@ -176,13 +195,16 @@ node scripts/upstream-diff.mjs              # 打印 Markdown 报告到 stdout
 node scripts/upstream-diff.mjs --write      # 额外写 docs/sync-reports/YYYY-MM-DD-<sha>.md
 node scripts/upstream-diff.mjs --baseline <sha> --target upstream/main
 node scripts/upstream-diff.mjs --no-fetch   # 复用已 fetch 的引用
+node scripts/upstream-diff.mjs --no-prs     # 跳过开放 PR 抓取（离线 / API 限流）
 node scripts/upstream-diff.mjs --help
 ```
 
 行为：校验/补齐 `upstream` remote → `fetch upstream` → 计算 `baseline..target` 的提交、
-`--name-status`/`--numstat` → 按映射表归类 → 输出报告（含未映射/高冲突/本 fork 已改/大资产告警）。
+`--name-status`/`--numstat` → 按映射表归类 → 抓取上游开放 PR（base `main`）→ 输出报告
+（含未映射/高冲突/本 fork 已改/大资产告警 + 开放 PR 清单）。
 **只读**：不改代码、不 commit、不 merge。纯逻辑 helpers（`mapUpstreamPath`/`classify`/
-`highConflictHits`/`parseNameStatus`/`renderReport`）在 `test/upstream-diff.test.ts` 单测覆盖。
+`highConflictHits`/`parseNameStatus`/`renderReport`/`summarizePr`/`renderOpenPrs`）在
+`test/upstream-diff.test.ts` 单测覆盖。
 
 运行示例（本次实跑，节选）：
 
@@ -237,6 +259,31 @@ node scripts/upstream-diff.mjs --help
 - 本 fork 的改动（`server/`、`src/tts/`、SPA 外壳等）同样在 GPL-3.0 下分发；新增第三方依赖需在 `COPYRIGHT` 登记许可。
 - `public/assets/catalogue`、`public/assets/type` 等数据资产的来源许可见其各自 `README.txt`/`LICENSES.txt`，移植新数据资产（如 `about/*.txt`）前先核对来源与许可并补登记。
 - 经 catalogue 抓取的书不属于 Folio 本体，按书自身文件条款执行（`COPYRIGHT` 已声明）。
+
+---
+
+## 7. 开放 PR 追踪
+
+`main` 纯镜像只覆盖**已合入**上游 `main` 的提交；上游还有一批**开放 PR（未并入 main）**
+值得同步团队一起追踪。差异脚本（§4）默认通过 GitHub REST API 抓取 base=`main` 的开放 PR
+及其改动文件，在报告末尾列出，并标注哪些 PR 触及 fork 已改文件（`DIVERGED_PATHS`）或
+fork 自有高冲突路径。每次同步跑报告时顺带 triage，不因「只追踪已发布功能」而漏掉。
+
+### 7.1 首次梳理快照（2027-01-01，DO-895）
+
+实抓 **17** 个开放 PR（卡描述写「18」，实抓 17，逐条结论与理由见 DO-895 评论）。分三档：
+
+| 档 | PR | 一句话 |
+| --- | --- | --- |
+| 可采纳（10） | #9 #13 #15 #17 #19 #32 #33 #34 #37 #42 | 引擎层干净改动或小 bugfix，不触及 fork 已改文件，可按 §3 步骤直接迁移/套 diff |
+| 待评估（6） | #1 #16 #18 #20 #36 #44 | 触及 fork 已改文件（`main.js`/`sw.js`/`index.html`/`css/app.css`/`pdfdoc.js`）、需 Windows 环境验证、或用户可见行为需 dolfly 拍板 |
+| 跳过（1） | #24 | dependabot 对上游 Electron `desktop/` 的依赖升级，与本 fork 的 mygo/Tauri 线无关 |
+
+关键重叠提示：
+- **CJK/RTL 集群**（#9 #15 #17 #19 #32 #36 #37）与包 A（CJK 全文检索）强相关——#9 依赖包 A 的检索链路落地，建议随/后包 A 一起收；
+- **#20（中文界面）** 与 fork 既有 Vue i18n（`src/i18n/`，已有 `zh-CN.ts`）架构重叠，**不逐字移植**上游 `js/lang.js`/`js/lang/zh.js`，只借鉴其文案覆盖；且它依赖包 A（`lexicon.js`）+ 包 B（`bookcase.js`）先落地；
+- **#13（worker 缩略图）/ #44（音效+滚轮缩放）** 涉及 worker/资产/SW，落包 C 的 SW 预缓存评估；
+- **#18（侧翻书）/ #42（书壳折角）/ #1（读时收书架）** 属包 B 的书架/3D 阅读行为。
 
 ---
 
